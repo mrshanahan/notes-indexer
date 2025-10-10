@@ -52,8 +52,8 @@ func TestTokenize(t *testing.T) {
 		{
 			"err-no-alpha-token-rule",
 			"123_456",
-			[]mdGrammarRuleToken{},
-			fmt.Errorf("token/rule name does not contain alpha character: 123_456"),
+			[]mdGrammarRuleToken{number(123)},
+			fmt.Errorf("could not process rest of rule string: _456"),
 		},
 		{
 			"err-returns-partial",
@@ -147,6 +147,72 @@ func TestTokenize(t *testing.T) {
 			[]mdGrammarRuleToken{obracket(), token("ref"), cbracket(), colon(), token("this"), token("is"), token("a"), token("test")},
 			nil,
 		},
+		{
+			"rule-function-def",
+			"SOME_FUNC(n, m):",
+			[]mdGrammarRuleToken{rule("SOME_FUNC"), oparen(), token("n"), comma(), token("m"), cparen(), colon()},
+			nil,
+		},
+		{
+			"rule-function-invoke",
+			"some_token SOME_FUNC(n, m)",
+			[]mdGrammarRuleToken{token("some_token"), rule("SOME_FUNC"), oparen(), token("n"), comma(), token("m"), cparen()},
+			nil,
+		},
+		{
+			"literal-number",
+			"some_token 123 another_token",
+			[]mdGrammarRuleToken{token("some_token"), number(123), token("another_token")},
+			nil,
+		},
+		{
+			"zero-prefix-literal-number",
+			"some_token 0123 another_token",
+			[]mdGrammarRuleToken{token("some_token"), number(123), token("another_token")},
+			nil,
+		},
+		{
+			"literal-number-in-context",
+			"some_token SOME_FUNC(n, plus(n, 1))",
+			[]mdGrammarRuleToken{
+				token("some_token"),
+				rule("SOME_FUNC"),
+				oparen(),
+				token("n"),
+				comma(),
+				token("plus"),
+				oparen(),
+				token("n"),
+				comma(),
+				number(1),
+				cparen(),
+				cparen()},
+			nil,
+		},
+		{
+			"char-literal",
+			"SOME_RULE '\\'? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), char("\\"), atMostOne(), token("another_token")},
+			nil,
+		},
+		{
+			"squot-char-literal",
+			"SOME_RULE '''? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), char("'"), atMostOne(), token("another_token")},
+			nil,
+		},
+		{
+			"err-char-literal-nospace",
+			"SOME_RULE' 'another_token",
+			[]mdGrammarRuleToken{},
+			fmt.Errorf("could not process rest of rule string: SOME_RULE' 'another_token"),
+		},
+		{
+			"err-char-literal-is-string",
+			"SOME_RULE 'abc'? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE")},
+			fmt.Errorf("could not process rest of rule string: 'abc'? another_token"),
+		},
 	}
 
 	for _, test := range tests {
@@ -184,3 +250,9 @@ func obracket() mdGrammarRuleToken { return &mdGrammarRuleOpenBracket{} }
 func cbracket() mdGrammarRuleToken { return &mdGrammarRuleCloseBracket{} }
 
 func colon() mdGrammarRuleToken { return &mdGrammarRuleColon{} }
+
+func comma() mdGrammarRuleToken { return &mdGrammarRuleComma{} }
+
+func number(x int) mdGrammarRuleToken { return &mdGrammarRuleNumberLiteral{x} }
+
+func char(x string) mdGrammarRuleToken { return &mdGrammarRuleCharLiteral{x} }

@@ -3,6 +3,7 @@ package grammar
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 )
 
 type mdGrammarRuleTokenType int
@@ -23,7 +24,8 @@ const (
 	RULE_TOKEN_RULE_DEFINITION
 	RULE_TOKEN_COMMENT
 	RULE_TOKEN_COMMA
-	RULE_TOKEN_SQUOT
+	RULE_TOKEN_NUMBER_LITERAL
+	RULE_TOKEN_CHAR_LITERAL
 )
 
 type mdGrammarRuleToken interface {
@@ -109,24 +111,41 @@ func (t *mdGrammarRuleColon) GetType() mdGrammarRuleTokenType { return RULE_TOKE
 
 func (t *mdGrammarRuleColon) String() string { return ":" }
 
-type mdGrammarRuleRuleDefinition struct {
-	Name string
+type mdGrammarRuleComma struct{}
+
+func (t *mdGrammarRuleComma) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_COMMA }
+
+func (t *mdGrammarRuleComma) String() string { return "," }
+
+type mdGrammarRuleNumberLiteral struct {
+	Value int
 }
 
-func (t *mdGrammarRuleRuleDefinition) GetType() mdGrammarRuleTokenType {
-	return RULE_TOKEN_RULE_DEFINITION
+func (t *mdGrammarRuleNumberLiteral) GetType() mdGrammarRuleTokenType {
+	return RULE_TOKEN_NUMBER_LITERAL
 }
 
-func (t *mdGrammarRuleRuleDefinition) String() string { return fmt.Sprintf("DEFN(%s)", t.Name) }
+func (t *mdGrammarRuleNumberLiteral) String() string { return fmt.Sprintf("NUMBER(%d)", t.Value) }
+
+type mdGrammarRuleCharLiteral struct {
+	Value string
+}
+
+func (t *mdGrammarRuleCharLiteral) GetType() mdGrammarRuleTokenType {
+	return RULE_TOKEN_CHAR_LITERAL
+}
+
+func (t *mdGrammarRuleCharLiteral) String() string { return fmt.Sprintf("CHAR(%s)", t.Value) }
 
 var (
-	specialChars    string         = "[()+*|?<>:]"
-	tokenPatt       *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z0-9_]+)(%s|\s|$)`, specialChars))
-	alphaPatt       *regexp.Regexp = regexp.MustCompile("[a-zA-Z]")
-	rulePatt        *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z0-9_]+)(%s|\s|$)`, specialChars))
-	wsPatt          *regexp.Regexp = regexp.MustCompile(`^\s*`)
-	specialCharPatt *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^%s`, specialChars))
-	commentPatt     *regexp.Regexp = regexp.MustCompile(`^#`)
+	specialChars       string         = "[()+*|?<>:,]"
+	tokenPatt          *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z][a-z0-9_]*)(%s|\s|$)`, specialChars))
+	rulePatt           *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z][A-Z0-9_]*)(%s|\s|$)`, specialChars))
+	wsPatt             *regexp.Regexp = regexp.MustCompile(`^\s*`)
+	specialCharPatt    *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^%s`, specialChars))
+	commentPatt        *regexp.Regexp = regexp.MustCompile(`^#`)
+	numericLiteralPatt *regexp.Regexp = regexp.MustCompile("^[0-9]+")
+	charLiteralPatt    *regexp.Regexp = regexp.MustCompile(`^'(.)'`)
 )
 
 func tokenize(rule string) ([]mdGrammarRuleToken, error) {
@@ -137,20 +156,26 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 			cur = cur[wsLoc[1]:]
 		}
 
-		if loc := tokenPatt.FindStringSubmatchIndex(cur); loc != nil {
-			name := cur[loc[2]:loc[3]]
-			if !alphaPatt.MatchString(name) {
-				return tokens, fmt.Errorf("token/rule name does not contain alpha character: %s", name)
+		if loc := numericLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
+			valueStr := cur[loc[0]:loc[1]]
+			value, err := strconv.ParseUint(valueStr, 10, 32)
+			if err != nil {
+				return tokens, fmt.Errorf("failed to parse numeric literal: %s (%w)", valueStr, err)
 			}
+			tokens = append(tokens, &mdGrammarRuleNumberLiteral{int(value)})
+			cur = cur[loc[1]:]
+		} else if loc := tokenPatt.FindStringSubmatchIndex(cur); loc != nil {
+			name := cur[loc[2]:loc[3]]
 			tokens = append(tokens, &mdGrammarRuleTokenName{name})
 			cur = cur[loc[3]:]
 		} else if loc := rulePatt.FindStringSubmatchIndex(cur); loc != nil {
 			name := cur[loc[2]:loc[3]]
-			if !alphaPatt.MatchString(name) {
-				return tokens, fmt.Errorf("token/rule name does not contain alpha character: %s", name)
-			}
 			tokens = append(tokens, &mdGrammarRuleRuleName{name})
 			cur = cur[loc[3]:]
+		} else if loc := charLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
+			chr := cur[loc[2]:loc[3]]
+			tokens = append(tokens, &mdGrammarRuleCharLiteral{chr})
+			cur = cur[loc[1]:]
 		} else if specialCharPatt.MatchString(cur) {
 			var charToken mdGrammarRuleToken
 			switch cur[0] {
@@ -172,6 +197,8 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 				charToken = &mdGrammarRuleCloseBracket{}
 			case ':':
 				charToken = &mdGrammarRuleColon{}
+			case ',':
+				charToken = &mdGrammarRuleComma{}
 			default:
 				return tokens, fmt.Errorf("unrecognized special character: %c", cur[0])
 			}
