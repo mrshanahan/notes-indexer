@@ -17,6 +17,9 @@ const (
 	RULE_TOKEN_ONEPLUS
 	RULE_TOKEN_ATMOSTONE
 	RULE_TOKEN_OR
+	RULE_TOKEN_OPEN_BRACKET
+	RULE_TOKEN_CLOSE_BRACKET
+	RULE_TOKEN_COLON
 	RULE_TOKEN_RULE_DEFINITION
 	RULE_TOKEN_COMMENT
 	RULE_TOKEN_COMMA
@@ -88,6 +91,24 @@ func (t *mdGrammarRuleOr) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_O
 
 func (t *mdGrammarRuleOr) String() string { return "|" }
 
+type mdGrammarRuleOpenBracket struct{}
+
+func (t *mdGrammarRuleOpenBracket) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OPEN_BRACKET }
+
+func (t *mdGrammarRuleOpenBracket) String() string { return "<" }
+
+type mdGrammarRuleCloseBracket struct{}
+
+func (t *mdGrammarRuleCloseBracket) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_CLOSE_BRACKET }
+
+func (t *mdGrammarRuleCloseBracket) String() string { return ">" }
+
+type mdGrammarRuleColon struct{}
+
+func (t *mdGrammarRuleColon) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_COLON }
+
+func (t *mdGrammarRuleColon) String() string { return ":" }
+
 type mdGrammarRuleRuleDefinition struct {
 	Name string
 }
@@ -99,11 +120,10 @@ func (t *mdGrammarRuleRuleDefinition) GetType() mdGrammarRuleTokenType {
 func (t *mdGrammarRuleRuleDefinition) String() string { return fmt.Sprintf("DEFN(%s)", t.Name) }
 
 var (
-	specialChars    string         = "[()+*|?]"
+	specialChars    string         = "[()+*|?<>:]"
 	tokenPatt       *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z0-9_]+)(%s|\s|$)`, specialChars))
 	alphaPatt       *regexp.Regexp = regexp.MustCompile("[a-zA-Z]")
 	rulePatt        *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z0-9_]+)(%s|\s|$)`, specialChars))
-	ruleDefnPatt    *regexp.Regexp = regexp.MustCompile(`^(([A-Z0-9_]+):)(\s|$)`)
 	wsPatt          *regexp.Regexp = regexp.MustCompile(`^\s*`)
 	specialCharPatt *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^%s`, specialChars))
 	commentPatt     *regexp.Regexp = regexp.MustCompile(`^#`)
@@ -112,15 +132,6 @@ var (
 func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 	tokens := []mdGrammarRuleToken{}
 	cur := rule
-	if loc := ruleDefnPatt.FindStringSubmatchIndex(cur); loc != nil {
-		name := cur[loc[4]:loc[5]]
-		if !alphaPatt.MatchString(name) {
-			return tokens, fmt.Errorf("defined rule name does not contain alpha character: %s", name)
-		}
-		tokens = append(tokens, &mdGrammarRuleRuleDefinition{name})
-		cur = cur[loc[3]:] // subgroup containing name = cur[loc[4]:loc[5]]; subgroup containing name + ':' = cur[loc[2]:loc[3]]
-	}
-
 	for cur != "" {
 		if wsLoc := wsPatt.FindStringIndex(cur); wsLoc != nil {
 			cur = cur[wsLoc[1]:]
@@ -155,6 +166,12 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 				charToken = &mdGrammarRuleOr{}
 			case '?':
 				charToken = &mdGrammarRuleAtMostOne{}
+			case '<':
+				charToken = &mdGrammarRuleOpenBracket{}
+			case '>':
+				charToken = &mdGrammarRuleCloseBracket{}
+			case ':':
+				charToken = &mdGrammarRuleColon{}
 			default:
 				return tokens, fmt.Errorf("unrecognized special character: %c", cur[0])
 			}

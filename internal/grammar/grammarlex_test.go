@@ -120,38 +120,32 @@ func TestTokenize(t *testing.T) {
 		{
 			"valid-rule-definition",
 			"ANOTHER_RULE:",
-			[]mdGrammarRuleToken{defn("ANOTHER_RULE")},
+			[]mdGrammarRuleToken{rule("ANOTHER_RULE"), colon()},
 			nil,
 		},
 		{
-			"err-rule-definition-token",
+			"rule-definition-token", // This will be an error during parsing, but is fine for tokenization.
 			"another_rule:",
-			[]mdGrammarRuleToken{},
-			fmt.Errorf("could not process rest of rule string: another_rule:"),
+			[]mdGrammarRuleToken{token("another_rule"), colon()},
+			nil,
 		},
 		{
-			"err-rule-definition-middle-of-line",
+			"rule-definition-middle-of-line", // This will be an error during parsing, but is fine for tokenization.
 			"RULE_NAME ANOTHER_RULE: token_name",
-			[]mdGrammarRuleToken{rule("RULE_NAME")},
-			fmt.Errorf("could not process rest of rule string: ANOTHER_RULE: token_name"),
+			[]mdGrammarRuleToken{rule("RULE_NAME"), rule("ANOTHER_RULE"), colon(), token("token_name")},
+			nil,
 		},
 		{
-			"err-rule-definition-no-following-space",
+			"rule-definition-no-following-space", // This will be an error during parsing, but is fine for tokenization.
 			"ANOTHER_RULE:token_name",
-			[]mdGrammarRuleToken{},
-			fmt.Errorf("could not process rest of rule string: ANOTHER_RULE:token_name"),
+			[]mdGrammarRuleToken{rule("ANOTHER_RULE"), colon(), token("token_name")},
+			nil,
 		},
 		{
-			"err-rule-definition-no-alpha",
-			"123_456:",
-			[]mdGrammarRuleToken{},
-			fmt.Errorf("defined rule name does not contain alpha character: 123_456"),
-		},
-		{
-			"err-rule-definition-mixed-case",
-			"RULE_name:",
-			[]mdGrammarRuleToken{},
-			fmt.Errorf("could not process rest of rule string: RULE_name:"),
+			"capture-ref",
+			"<ref>:this is a test",
+			[]mdGrammarRuleToken{obracket(), token("ref"), cbracket(), colon(), token("this"), token("is"), token("a"), token("test")},
+			nil,
 		},
 	}
 
@@ -185,4 +179,8 @@ func cparen() mdGrammarRuleToken { return &mdGrammarRuleCloseParen{} }
 
 func or() mdGrammarRuleToken { return &mdGrammarRuleOr{} }
 
-func defn(name string) mdGrammarRuleToken { return &mdGrammarRuleRuleDefinition{name} }
+func obracket() mdGrammarRuleToken { return &mdGrammarRuleOpenBracket{} }
+
+func cbracket() mdGrammarRuleToken { return &mdGrammarRuleCloseBracket{} }
+
+func colon() mdGrammarRuleToken { return &mdGrammarRuleColon{} }
