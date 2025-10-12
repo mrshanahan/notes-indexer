@@ -32,6 +32,12 @@ type mdGrammarRuleToken interface {
 	GetType() mdGrammarRuleTokenType
 }
 
+type mdGrammarRuleNewline struct{}
+
+func (t *mdGrammarRuleNewline) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_NEWLINE }
+
+func (t *mdGrammarRuleNewline) String() string { return "NL" }
+
 type mdGrammarRuleTokenName struct {
 	Name string
 }
@@ -139,9 +145,10 @@ func (t *mdGrammarRuleCharLiteral) String() string { return fmt.Sprintf("CHAR(%s
 
 var (
 	specialChars       string         = "[()+*|?<>:,]"
+	newlinePatt        *regexp.Regexp = regexp.MustCompile(`^\n\r?`)
 	tokenPatt          *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z][a-z0-9_]*)(%s|\s|$)`, specialChars))
 	rulePatt           *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z][A-Z0-9_]*)(%s|\s|$)`, specialChars))
-	wsPatt             *regexp.Regexp = regexp.MustCompile(`^\s*`)
+	wsPatt             *regexp.Regexp = regexp.MustCompile(`^\s+`)
 	specialCharPatt    *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^%s`, specialChars))
 	commentPatt        *regexp.Regexp = regexp.MustCompile(`^#`)
 	numericLiteralPatt *regexp.Regexp = regexp.MustCompile("^[0-9]+")
@@ -152,11 +159,12 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 	tokens := []mdGrammarRuleToken{}
 	cur := rule
 	for cur != "" {
-		if wsLoc := wsPatt.FindStringIndex(cur); wsLoc != nil {
-			cur = cur[wsLoc[1]:]
-		}
-
-		if loc := numericLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
+		if loc := newlinePatt.FindStringIndex(cur); loc != nil {
+			tokens = append(tokens, &mdGrammarRuleNewline{})
+			cur = cur[loc[1]:]
+		} else if loc := wsPatt.FindStringIndex(cur); loc != nil {
+			cur = cur[loc[1]:]
+		} else if loc := numericLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
 			valueStr := cur[loc[0]:loc[1]]
 			value, err := strconv.ParseUint(valueStr, 10, 32)
 			if err != nil {
