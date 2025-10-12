@@ -20,6 +20,8 @@ const (
 	RULE_TOKEN_OR
 	RULE_TOKEN_OPEN_BRACKET
 	RULE_TOKEN_CLOSE_BRACKET
+	RULE_TOKEN_OPEN_BRACE
+	RULE_TOKEN_CLOSE_BRACE
 	RULE_TOKEN_COLON
 	RULE_TOKEN_RULE_DEFINITION
 	RULE_TOKEN_COMMENT
@@ -111,6 +113,18 @@ func (t *mdGrammarRuleCloseBracket) GetType() mdGrammarRuleTokenType { return RU
 
 func (t *mdGrammarRuleCloseBracket) String() string { return ">" }
 
+type mdGrammarRuleOpenBrace struct{}
+
+func (t *mdGrammarRuleOpenBrace) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OPEN_BRACE }
+
+func (t *mdGrammarRuleOpenBrace) String() string { return "{" }
+
+type mdGrammarRuleCloseBrace struct{}
+
+func (t *mdGrammarRuleCloseBrace) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_CLOSE_BRACE }
+
+func (t *mdGrammarRuleCloseBrace) String() string { return "}" }
+
 type mdGrammarRuleColon struct{}
 
 func (t *mdGrammarRuleColon) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_COLON }
@@ -144,13 +158,13 @@ func (t *mdGrammarRuleCharLiteral) GetType() mdGrammarRuleTokenType {
 func (t *mdGrammarRuleCharLiteral) String() string { return fmt.Sprintf("CHAR(%s)", t.Value) }
 
 var (
-	specialChars       string         = "[()+*|?<>:,]"
+	specialChars       string         = "[()+*|?<>:,{}]"
 	newlinePatt        *regexp.Regexp = regexp.MustCompile(`^\n\r?`)
 	tokenPatt          *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z][a-z0-9_]*)(%s|\s|$)`, specialChars))
 	rulePatt           *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z][A-Z0-9_]*)(%s|\s|$)`, specialChars))
 	wsPatt             *regexp.Regexp = regexp.MustCompile(`^\s+`)
 	specialCharPatt    *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^%s`, specialChars))
-	commentPatt        *regexp.Regexp = regexp.MustCompile(`^#`)
+	commentPatt        *regexp.Regexp = regexp.MustCompile(`(?m)^#.*$`)
 	numericLiteralPatt *regexp.Regexp = regexp.MustCompile("^[0-9]+")
 	charLiteralPatt    *regexp.Regexp = regexp.MustCompile(`^'(.)'`)
 )
@@ -207,13 +221,17 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 				charToken = &mdGrammarRuleColon{}
 			case ',':
 				charToken = &mdGrammarRuleComma{}
+			case '{':
+				charToken = &mdGrammarRuleOpenBrace{}
+			case '}':
+				charToken = &mdGrammarRuleCloseBrace{}
 			default:
 				return tokens, fmt.Errorf("unrecognized special character: %c", cur[0])
 			}
 			tokens = append(tokens, charToken)
 			cur = cur[1:]
-		} else if commentPatt.MatchString(cur) {
-			return tokens, nil
+		} else if loc := commentPatt.FindStringIndex(cur); loc != nil {
+			cur = cur[loc[1]:]
 		} else {
 			return tokens, fmt.Errorf("could not process rest of rule string: %s", cur)
 		}

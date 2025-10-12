@@ -28,7 +28,7 @@ LIST_ITEM_START:
     unordered_list_token | ordered_list_token
 
 ROOT_LIST:
-    (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (ROOT_LIST | SUB_LIST(1, ws * len(<START>)+1)))?
+    (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (ROOT_LIST | SUB_LIST(1, repeat(ws, plus(len(<START>), 1)))))?
 
 SUB_LIST(n, prefix):
-    prefix (<INDENT>:ws{0,3}) (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (SUB_LIST(n, prefix) | SUB_LIST(n+1, ws * (prefix + len(<INDENT>) + len(<START>)))))?
+    prefix (<INDENT>:ws{0,3}) (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (SUB_LIST(n, prefix) | SUB_LIST(plus(n, 1), repeat(ws, plus(prefix, len(<INDENT>), len(<START>))))))?

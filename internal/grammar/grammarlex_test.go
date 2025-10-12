@@ -2,7 +2,10 @@ package grammar
 
 import (
 	"fmt"
+	"os"
+	"path"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -160,6 +163,12 @@ func TestTokenize(t *testing.T) {
 			nil,
 		},
 		{
+			"multiple-tokens-braces",
+			"some_token{1,3}",
+			[]mdGrammarRuleToken{token("some_token"), obrace(), number(1), comma(), number(3), cbrace()},
+			nil,
+		},
+		{
 			"literal-number",
 			"some_token 123 another_token",
 			[]mdGrammarRuleToken{token("some_token"), number(123), token("another_token")},
@@ -241,6 +250,34 @@ func TestTokenize(t *testing.T) {
 	}
 }
 
+func TestTokenize_FullGrammar(t *testing.T) {
+	input, err := readGrammar()
+	if err != nil {
+		t.Fatalf("failed to read grammar: %v", err)
+	}
+
+	tokens, err := tokenize(input)
+	if err != nil {
+		t.Errorf("error from tokenization: %v", err)
+	} else {
+		t.Logf("tokenized: %v", tokens)
+	}
+}
+
+func readGrammar() (string, error) {
+	// Pattern to get filename: https://coderwall.com/p/_fmbug/go-get-path-to-current-file
+	_, filename, _, ok := runtime.Caller(1)
+	if !ok {
+		return "", fmt.Errorf("failed to get caller filename")
+	}
+	fpath := path.Join(path.Dir(filename), "../../markdown_parsing_grammar_full.txt")
+	bytes, err := os.ReadFile(fpath)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
+}
+
 func nl() mdGrammarRuleToken { return &mdGrammarRuleNewline{} }
 
 func token(name string) mdGrammarRuleToken { return &mdGrammarRuleTokenName{name} }
@@ -262,6 +299,10 @@ func or() mdGrammarRuleToken { return &mdGrammarRuleOr{} }
 func obracket() mdGrammarRuleToken { return &mdGrammarRuleOpenBracket{} }
 
 func cbracket() mdGrammarRuleToken { return &mdGrammarRuleCloseBracket{} }
+
+func obrace() mdGrammarRuleToken { return &mdGrammarRuleOpenBrace{} }
+
+func cbrace() mdGrammarRuleToken { return &mdGrammarRuleCloseBrace{} }
 
 func colon() mdGrammarRuleToken { return &mdGrammarRuleColon{} }
 
