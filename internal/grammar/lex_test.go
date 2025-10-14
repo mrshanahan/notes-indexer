@@ -1,246 +1,313 @@
 package grammar
 
 import (
+	"fmt"
+	"os"
+	"path"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
-func TestLex(t *testing.T) {
+func TestTokenize(t *testing.T) {
 	tests := []struct {
-		name        string
-		text        string
-		expectedLex []MDToken
+		name           string
+		rule           string
+		expectedTokens []mdGrammarRuleToken
+		expectedError  error
 	}{
 		{
-			"basic",
-			"This is a test",
-			[]MDToken{MDTextToken{"This is a test"}},
+			"just-token-name",
+			"some_token_123",
+			[]mdGrammarRuleToken{token("some_token_123")},
+			nil,
 		},
 		{
-			"leading space",
-			"    This is a test",
-			[]MDToken{
-				MDLeadingSpaceToken{4},
-				MDTextToken{"This is a test"},
-			},
+			"just-rule-name",
+			"SOME_RULE_123",
+			[]mdGrammarRuleToken{rule("SOME_RULE_123")},
+			nil,
 		},
 		{
-			"leading-tabs",
-			"\t  This is a test",
-			[]MDToken{
-				MDLeadingSpaceToken{6},
-				MDTextToken{"This is a test"},
-			},
+			"rule-and-token",
+			"SOME_RULE some_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), token("some_token")},
+			nil,
 		},
 		{
-			"newlines",
-			"This is\na test\r\nof many things\n\nand various trials\n\r\n\n",
-			[]MDToken{
-				MDTextToken{"This is"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"a test"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"of many things"},
-				MDSimpleToken{TOKEN_NL},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"and various trials"},
-				MDSimpleToken{TOKEN_NL},
-				MDSimpleToken{TOKEN_NL},
-				MDSimpleToken{TOKEN_NL},
-			},
+			"err-mixed-case",
+			"SOME_rule",
+			[]mdGrammarRuleToken{},
+			fmt.Errorf("could not process rest of rule string: SOME_rule"),
 		},
 		{
-			"list-basic",
-			"- Initial list item\n    - Nested list item\n        2. Ordered item under that",
-			[]MDToken{
-				MDUnorderedListIndicToken{"- "},
-				MDTextToken{"Initial list item"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{4},
-				MDUnorderedListIndicToken{"- "},
-				MDTextToken{"Nested list item"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{8},
-				MDOrderedListIndicToken{"2. "},
-				MDTextToken{"Ordered item under that"},
-			},
+			"err-dashes-token",
+			"some-rule",
+			[]mdGrammarRuleToken{},
+			fmt.Errorf("could not process rest of rule string: some-rule"),
 		},
 		{
-			"list-preserve-spaces",
-			"-   We keep the spaces\n 1.   In our lists",
-			[]MDToken{
-				MDUnorderedListIndicToken{"- "}, MDLeadingSpaceToken{2}, MDTextToken{"We keep the spaces"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{1}, MDOrderedListIndicToken{"1. "}, MDLeadingSpaceToken{2}, MDTextToken{"In our lists"},
-			},
+			"err-dashes-rule",
+			"SOME-RULE",
+			[]mdGrammarRuleToken{},
+			fmt.Errorf("could not process rest of rule string: SOME-RULE"),
 		},
 		{
-			"no-inline-list",
-			"- This is a list with a - hyphen in it -",
-			[]MDToken{
-				MDUnorderedListIndicToken{"- "},
-				MDTextToken{"This is a list with a - hyphen in it -"},
-			},
+			"err-no-alpha-token-rule",
+			"123_456",
+			[]mdGrammarRuleToken{number(123)},
+			fmt.Errorf("could not process rest of rule string: _456"),
 		},
 		{
-			"inline",
-			"This is a **cool** paragraph, which has *many* things, such as __underlines__ and ~~strikethroughs~~. For example, **this bold is *also italicized***",
-			[]MDToken{
-				MDTextToken{"This is a "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"},
-				MDTextToken{"cool"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "**"},
-				MDTextToken{" paragraph, which has "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"},
-				MDTextToken{"many"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "*"},
-				MDTextToken{" things, such as "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "__"},
-				MDTextToken{"underlines"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "__"},
-				MDTextToken{" and "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "~~"},
-				MDTextToken{"strikethroughs"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_MID, "~~"},
-				MDTextToken{". For example, "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"},
-				MDTextToken{"this bold is "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"},
-				MDTextToken{"also italicized"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "***"},
-			},
+			"err-returns-partial",
+			"SOME_RULE blah-blah some_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE")},
+			fmt.Errorf("could not process rest of rule string: blah-blah some_token"),
 		},
 		{
-			"inline-format-with-list",
-			"- This list has *several inline elements*.\n    - It has ~~several~~ a few things.",
-			[]MDToken{
-				MDUnorderedListIndicToken{"- "},
-				MDTextToken{"This list has "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"},
-				MDTextToken{"several inline elements"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_MID, "*"},
-				MDTextToken{"."},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{4},
-				MDUnorderedListIndicToken{"- "},
-				MDTextToken{"It has "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "~~"},
-				MDTextToken{"several"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "~~"},
-				MDTextToken{" a few things."},
-			},
+			"zero-or-more-tokens",
+			"some_token*",
+			[]mdGrammarRuleToken{token("some_token"), zeroOrMore()},
+			nil,
 		},
 		{
-			"inline-format-heterogeneous",
-			"We have *several nested types `of elements`* at the ~~**same time**~~",
-			[]MDToken{
-				MDTextToken{"We have "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"},
-				MDTextToken{"several nested types "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "`"},
-				MDTextToken{"of elements"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "`*"},
-				MDTextToken{" at the "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "~~**"},
-				MDTextToken{"same time"},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "**~~"},
-			},
+			"one-or-more-tokens",
+			"some_token+",
+			[]mdGrammarRuleToken{token("some_token"), oneOrMore()},
+			nil,
 		},
 		{
-			"inline-without-correct-spaces-ignored",
-			"These * formatting elements will be ignored. ~",
-			[]MDToken{
-				MDTextToken{"These * formatting elements will be ignored. ~"},
-			},
+			"at-most-one-token",
+			"some_token?",
+			[]mdGrammarRuleToken{token("some_token"), atMostOne()},
+			nil,
 		},
 		{
-			"inline-recognizes-multiple-end",
-			"This **has nested *formatting.***",
-			[]MDToken{
-				MDTextToken{"This "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"},
-				MDTextToken{"has nested "},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"},
-				MDTextToken{"formatting."},
-				MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "***"},
-			},
+			"or-tokens",
+			"some_token | another_token",
+			[]mdGrammarRuleToken{token("some_token"), or(), token("another_token")},
+			nil,
 		},
 		{
-			"header",
-			"# This is a basic header\nThis one is not\n##   and this one is a header again\n#but this one is not\n# - And this is not a list!\n## But we do keep *processing* inline elements",
-			[]MDToken{
-				MDHeaderIndicToken{1, "# "}, MDTextToken{"This is a basic header"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"This one is not"},
-				MDSimpleToken{TOKEN_NL},
-				MDHeaderIndicToken{2, "## "}, MDLeadingSpaceToken{2}, MDTextToken{"and this one is a header again"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"#but this one is not"},
-				MDSimpleToken{TOKEN_NL},
-				MDHeaderIndicToken{1, "# "}, MDUnorderedListIndicToken{"- "}, MDTextToken{"And this is not a list!"},
-				MDSimpleToken{TOKEN_NL},
-				MDHeaderIndicToken{2, "## "}, MDTextToken{"But we do keep "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"}, MDTextToken{"processing"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "*"}, MDTextToken{" inline elements"},
+			"combined",
+			"some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE*",
+			[]mdGrammarRuleToken{
+				token("some_token"),
+				token("another_token"),
+				or(),
+				oparen(),
+				rule("THIS_RULE"),
+				rule("THAT_RULE"),
+				cparen(),
+				oneOrMore(),
+				or(),
+				token("some_token"),
+				atMostOne(),
+				rule("ANOTHER_RULE"),
+				zeroOrMore(),
 			},
+			nil,
 		},
 		{
-			"mixed-formatting-ordering",
-			"Standard *formatting* line\n    - Plain list item with _formatting_\n # Header with leading space\n  ## Header with **formatting**\n- # List item with header and **formatting**\n 1. Same with **ordered** list\n# - Header ignores rest of list but *not formatting*",
-			[]MDToken{
-				MDTextToken{"Standard "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"}, MDTextToken{"formatting"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "*"}, MDTextToken{" line"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{4}, MDUnorderedListIndicToken{"- "}, MDTextToken{"Plain list item with "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "_"}, MDTextToken{"formatting"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "_"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{1}, MDHeaderIndicToken{1, "# "}, MDTextToken{"Header with leading space"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{2}, MDHeaderIndicToken{2, "## "}, MDTextToken{"Header with "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"}, MDTextToken{"formatting"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "**"},
-				MDSimpleToken{TOKEN_NL},
-				MDUnorderedListIndicToken{"- "}, MDHeaderIndicToken{1, "# "}, MDTextToken{"List item with header and "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"}, MDTextToken{"formatting"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "**"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{1}, MDOrderedListIndicToken{"1. "}, MDTextToken{"Same with "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "**"}, MDTextToken{"ordered"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "**"}, MDTextToken{" list"},
-				MDSimpleToken{TOKEN_NL},
-				MDHeaderIndicToken{1, "# "}, MDUnorderedListIndicToken{"- "}, MDTextToken{"Header ignores rest of list but "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "*"}, MDTextToken{"not formatting"}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_END, "*"},
-			},
+			"comment-entire-line",
+			"# This is a comment!",
+			[]mdGrammarRuleToken{},
+			nil,
 		},
 		{
-			"escape-inline",
-			"This is an escape\\* line\nAs is ~~The last one\\~\\~ here\\\\.\nBut we don't get any escaped chars for whitespace\\ or end of line.\\\nOr end of text.\\",
-			[]MDToken{
-				MDTextToken{"This is an escape"}, MDEscapeToken{"*"}, MDTextToken{" line"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"As is "}, MDInlineFormatToken{TOKEN_INLINE_FORMAT_START, "~~"}, MDTextToken{"The last one"}, MDEscapeToken{"~"}, MDEscapeToken{"~"}, MDTextToken{" here"}, MDEscapeToken{"\\"}, MDTextToken{"."},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"But we don't get any escaped chars for whitespace"}, MDEscapeToken{""}, MDTextToken{" or end of line."}, MDEscapeToken{""},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"Or end of text."}, MDEscapeToken{""},
-			},
+			"comment-partial-line",
+			"some_token | ANOTHER_RULE # this_is_a_comment",
+			[]mdGrammarRuleToken{token("some_token"), or(), rule("ANOTHER_RULE")},
+			nil,
 		},
 		{
-			"escape-structural-elements",
-			"\\- This won't be a list\n    \\- Neither will this\n1\\. Nor this\n\\1. And this neither\nAnd this\\nwon't be a newline\n\\# And this won't be a header\n\\### And neither will this",
-			[]MDToken{
-				MDEscapeToken{"-"}, MDTextToken{" This won't be a list"},
-				MDSimpleToken{TOKEN_NL},
-				MDLeadingSpaceToken{4}, MDEscapeToken{"-"}, MDTextToken{" Neither will this"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"1"}, MDEscapeToken{"."}, MDTextToken{" Nor this"},
-				MDSimpleToken{TOKEN_NL},
-				MDEscapeToken{"1"}, MDTextToken{". And this neither"},
-				MDSimpleToken{TOKEN_NL},
-				MDTextToken{"And this"}, MDEscapeToken{"n"}, MDTextToken{"won't be a newline"},
-				MDSimpleToken{TOKEN_NL},
-				MDEscapeToken{"#"}, MDTextToken{" And this won't be a header"},
-				MDSimpleToken{TOKEN_NL},
-				MDEscapeToken{"#"}, MDTextToken{"## And neither will this"},
-			},
+			"valid-rule-definition",
+			"ANOTHER_RULE:",
+			[]mdGrammarRuleToken{rule("ANOTHER_RULE"), colon()},
+			nil,
+		},
+		{
+			"rule-definition-token", // This will be an error during parsing, but is fine for tokenization.
+			"another_rule:",
+			[]mdGrammarRuleToken{token("another_rule"), colon()},
+			nil,
+		},
+		{
+			"rule-definition-middle-of-line", // This will be an error during parsing, but is fine for tokenization.
+			"RULE_NAME ANOTHER_RULE: token_name",
+			[]mdGrammarRuleToken{rule("RULE_NAME"), rule("ANOTHER_RULE"), colon(), token("token_name")},
+			nil,
+		},
+		{
+			"rule-definition-no-following-space", // This will be an error during parsing, but is fine for tokenization.
+			"ANOTHER_RULE:token_name",
+			[]mdGrammarRuleToken{rule("ANOTHER_RULE"), colon(), token("token_name")},
+			nil,
+		},
+		{
+			"capture-ref",
+			"<ref>:this is a test",
+			[]mdGrammarRuleToken{obracket(), token("ref"), cbracket(), colon(), token("this"), token("is"), token("a"), token("test")},
+			nil,
+		},
+		{
+			"rule-function-def",
+			"SOME_FUNC(n, m):",
+			[]mdGrammarRuleToken{rule("SOME_FUNC"), oparen(), token("n"), comma(), token("m"), cparen(), colon()},
+			nil,
+		},
+		{
+			"rule-function-invoke",
+			"some_token SOME_FUNC(n, m)",
+			[]mdGrammarRuleToken{token("some_token"), rule("SOME_FUNC"), oparen(), token("n"), comma(), token("m"), cparen()},
+			nil,
+		},
+		{
+			"multiple-tokens-braces",
+			"some_token{1,3}",
+			[]mdGrammarRuleToken{token("some_token"), obrace(), number(1), comma(), number(3), cbrace()},
+			nil,
+		},
+		{
+			"literal-number",
+			"some_token 123 another_token",
+			[]mdGrammarRuleToken{token("some_token"), number(123), token("another_token")},
+			nil,
+		},
+		{
+			"zero-prefix-literal-number",
+			"some_token 0123 another_token",
+			[]mdGrammarRuleToken{token("some_token"), number(123), token("another_token")},
+			nil,
+		},
+		{
+			"literal-number-in-context",
+			"some_token SOME_FUNC(n, plus(n, 1))",
+			[]mdGrammarRuleToken{
+				token("some_token"),
+				rule("SOME_FUNC"),
+				oparen(),
+				token("n"),
+				comma(),
+				token("plus"),
+				oparen(),
+				token("n"),
+				comma(),
+				number(1),
+				cparen(),
+				cparen()},
+			nil,
+		},
+		{
+			"char-literal",
+			"SOME_RULE '\\'? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), char("\\"), atMostOne(), token("another_token")},
+			nil,
+		},
+		{
+			"squot-char-literal",
+			"SOME_RULE '''? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), char("'"), atMostOne(), token("another_token")},
+			nil,
+		},
+		{
+			"err-char-literal-nospace",
+			"SOME_RULE' 'another_token",
+			[]mdGrammarRuleToken{},
+			fmt.Errorf("could not process rest of rule string: SOME_RULE' 'another_token"),
+		},
+		{
+			"err-char-literal-is-string",
+			"SOME_RULE 'abc'? another_token",
+			[]mdGrammarRuleToken{rule("SOME_RULE")},
+			fmt.Errorf("could not process rest of rule string: 'abc'? another_token"),
+		},
+		{
+			"newline",
+			"SOME_RULE\nANOTHER_RULE\ntoken",
+			[]mdGrammarRuleToken{rule("SOME_RULE"), nl(), rule("ANOTHER_RULE"), nl(), token("token")},
+			nil,
+		},
+		{
+			"newline-multiple",
+			"\nSOME_RULE\n\nANOTHER_RULE\n\n\ntoken\n",
+			[]mdGrammarRuleToken{nl(), rule("SOME_RULE"), nl(), nl(), rule("ANOTHER_RULE"), nl(), nl(), nl(), token("token"), nl()},
+			nil,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(s *testing.T) {
-			actualLex := Lex(test.text)
-			if !reflect.DeepEqual(test.expectedLex, actualLex) {
-				s.Errorf("lexes were not equal - expected=%v, actual=%v", test.expectedLex, actualLex)
+			actualTokens, actualError := tokenize(test.rule)
+			if !reflect.DeepEqual(test.expectedTokens, actualTokens) {
+				s.Errorf("token mismatch: expected %v, got %v", test.expectedTokens, actualTokens)
+			}
+			if (actualError != nil && test.expectedError != nil && test.expectedError.Error() != actualError.Error()) ||
+				((actualError == nil || test.expectedError == nil) && test.expectedError != actualError) {
+				s.Errorf("error mismatch: expected %v, got %v", test.expectedError, actualError)
 			}
 		})
 	}
 }
+
+func TestTokenize_FullGrammar(t *testing.T) {
+	input, err := readGrammar()
+	if err != nil {
+		t.Fatalf("failed to read grammar: %v", err)
+	}
+
+	tokens, err := tokenize(input)
+	if err != nil {
+		t.Errorf("error from tokenization: %v", err)
+	} else {
+		t.Logf("tokenized: %v", tokens)
+	}
+}
+
+func readGrammar() (string, error) {
+	// Pattern to get filename: https://coderwall.com/p/_fmbug/go-get-path-to-current-file
+	_, filename, _, ok := runtime.Caller(1)
+	if !ok {
+		return "", fmt.Errorf("failed to get caller filename")
+	}
+	fpath := path.Join(path.Dir(filename), "../../markdown_parsing_grammar_full.txt")
+	bytes, err := os.ReadFile(fpath)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
+}
+
+func nl() mdGrammarRuleToken { return &mdGrammarRuleNewline{} }
+
+func token(name string) mdGrammarRuleToken { return &mdGrammarRuleTokenName{name} }
+
+func rule(name string) mdGrammarRuleToken { return &mdGrammarRuleRuleName{name} }
+
+func zeroOrMore() mdGrammarRuleToken { return &mdGrammarRuleZeroOrMore{} }
+
+func oneOrMore() mdGrammarRuleToken { return &mdGrammarRuleOneOrMore{} }
+
+func atMostOne() mdGrammarRuleToken { return &mdGrammarRuleAtMostOne{} }
+
+func oparen() mdGrammarRuleToken { return &mdGrammarRuleOpenParen{} }
+
+func cparen() mdGrammarRuleToken { return &mdGrammarRuleCloseParen{} }
+
+func or() mdGrammarRuleToken { return &mdGrammarRuleOr{} }
+
+func obracket() mdGrammarRuleToken { return &mdGrammarRuleOpenBracket{} }
+
+func cbracket() mdGrammarRuleToken { return &mdGrammarRuleCloseBracket{} }
+
+func obrace() mdGrammarRuleToken { return &mdGrammarRuleOpenBrace{} }
+
+func cbrace() mdGrammarRuleToken { return &mdGrammarRuleCloseBrace{} }
+
+func colon() mdGrammarRuleToken { return &mdGrammarRuleColon{} }
+
+func comma() mdGrammarRuleToken { return &mdGrammarRuleComma{} }
+
+func number(x int) mdGrammarRuleToken { return &mdGrammarRuleNumberLiteral{x} }
+
+func char(x string) mdGrammarRuleToken { return &mdGrammarRuleCharLiteral{x} }
