@@ -15,17 +15,102 @@ func TestParseGrammarRule(t *testing.T) {
 	}{
 		{
 			"simple-definition",
-			"TEST: unordered_list_indic? unordered_list_indic",
+			"TEST: token1? token2",
 			map[string]mdGrammarRule{
-				"TEST": &mdProductRule{
-					[]mdGrammarRule{
-						&mdAtMostOneRule{&mdTokenRule{"unordered_list_indic"}},
-						&mdTokenRule{"unordered_list_indic"},
-					},
-				},
+				"TEST": prodRule(
+					atMostOneRule(tokenRule("token1")),
+					tokenRule("token2"),
+				),
 			},
 			nil,
 		},
+		{
+			"mixed-rule-token",
+			"TEST: RULE1 token1 RULE2 token2",
+			map[string]mdGrammarRule{
+				"TEST": prodRule(
+					refRule("RULE1"),
+					tokenRule("token1"),
+					refRule("RULE2"),
+					tokenRule("token2"),
+				),
+			},
+			nil,
+		},
+		{
+			"union-then-prod-subclauses",
+			"TEST: RULE1 | token1 | RULE2 token2",
+			map[string]mdGrammarRule{
+				"TEST": unionRule(
+					refRule("RULE1"),
+					tokenRule("token1"),
+					prodRule(
+						refRule("RULE2"),
+						tokenRule("token2"),
+					),
+				),
+			},
+			nil,
+		},
+		{
+			"paren-subclauses",
+			"TEST: (RULE1 | token1) (RULE2 | token2) | token3",
+			map[string]mdGrammarRule{
+				"TEST": unionRule(
+					prodRule(
+						unionRule(refRule("RULE1"), tokenRule("token1")),
+						unionRule(refRule("RULE2"), tokenRule("token2")),
+					),
+					tokenRule("token3"),
+				),
+			},
+			nil,
+		},
+		{
+			"paren-nested-subclauses",
+			"TEST: (RULE1 (token1 | token2) (token3 token4))",
+			map[string]mdGrammarRule{
+				"TEST": prodRule(
+					refRule("RULE1"),
+					unionRule(tokenRule("token1"), tokenRule("token2")),
+					prodRule(tokenRule("token3"), tokenRule("token4")),
+				),
+			},
+			nil,
+		},
+		{
+			"term-modifiers",
+			"TEST: (RULE1 RULE2)* (token1 | token2)? | 'a'+",
+			map[string]mdGrammarRule{
+				"TEST": unionRule(
+					prodRule(
+						zeroPlusRule(prodRule(refRule("RULE1"), refRule("RULE2"))),
+						atMostOneRule(unionRule(tokenRule("token1"), tokenRule("token2"))),
+					),
+					onePlusRule(literalRule("a")),
+				),
+			},
+			nil,
+		},
+		{
+			"multiple-rules-newline",
+			"TEST1: token1 token2\nTEST2: RULE1*",
+			map[string]mdGrammarRule{
+				"TEST1": prodRule(tokenRule("token1"), tokenRule("token2")),
+				"TEST2": zeroPlusRule(refRule("RULE1")),
+			},
+			nil,
+		},
+		{
+			"multiple-rules-oneline",
+			"TEST1: token1 token2 TEST2: RULE1*",
+			map[string]mdGrammarRule{
+				"TEST1": prodRule(tokenRule("token1"), tokenRule("token2")),
+				"TEST2": zeroPlusRule(refRule("RULE1")),
+			},
+			nil,
+		},
+		// TODO: error cases
 	}
 
 	for _, test := range tests {
@@ -39,4 +124,50 @@ func TestParseGrammarRule(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseGrammarRule_FullGrammar(t *testing.T) {
+	input, err := readGrammar()
+	if err != nil {
+		t.Fatalf("failed to read grammar: %v", err)
+	}
+
+	rule, err := parseGrammarRules(input)
+	if err != nil {
+		t.Errorf("error from parsing: %v", err)
+	} else {
+		t.Logf("rule: %v", rule)
+	}
+}
+
+func unionRule(rules ...mdGrammarRule) mdGrammarRule {
+	return &mdUnionRule{rules}
+}
+
+func prodRule(rules ...mdGrammarRule) mdGrammarRule {
+	return &mdProductRule{rules}
+}
+
+func refRule(name string) mdGrammarRule {
+	return &mdRefRule{name}
+}
+
+func tokenRule(name string) mdGrammarRule {
+	return &mdTokenRule{name}
+}
+
+func zeroPlusRule(rule mdGrammarRule) mdGrammarRule {
+	return &mdZeroPlusRule{rule}
+}
+
+func onePlusRule(rule mdGrammarRule) mdGrammarRule {
+	return &mdOnePlusRule{rule}
+}
+
+func atMostOneRule(rule mdGrammarRule) mdGrammarRule {
+	return &mdAtMostOneRule{rule}
+}
+
+func literalRule(value string) mdGrammarRule {
+	return &mdLiteralRule{value}
 }

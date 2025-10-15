@@ -86,7 +86,7 @@ func (r *mdProductRule) GetType() mdGrammarRuleType { return RULE_PRODUCT }
 
 func (r *mdProductRule) String() string {
 	strTerms := util.Map(r.terms, func(t mdGrammarRule) string { return fmt.Sprintf("%v", t) })
-	return strings.Join(strTerms, " ")
+	return fmt.Sprintf("PROD(%s)", strings.Join(strTerms, " "))
 }
 
 type mdZeroPlusRule struct {
@@ -150,7 +150,7 @@ func parseGrammarRules(rules string) (map[string]mdGrammarRule, error) {
 	i := 0
 	var rule mdGrammarRule
 	rule, i, err = parseRuleDefinition(i, tokens)
-	for err != nil && i < len(tokens)-1 {
+	for err == nil && i < len(tokens)-1 {
 		ruleDef := rule.(*mdDefinition)
 		ruleMap[ruleDef.name] = ruleDef.rule
 		rule, i, err = parseRuleDefinition(i, tokens)
@@ -200,13 +200,15 @@ func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (mdGr
 	if next.GetType() == RULE_TOKEN_OR {
 		// Sub-group completed due to hitting top-level OR - send it back in until no more ORs
 		unionsubrule := &mdUnionRule{[]mdGrammarRule{rule}}
-		for next.GetType() == RULE_TOKEN_OR {
+		for next.GetType() == RULE_TOKEN_OR && i <= len(tokens)-1 {
 			rule, i, err = parseGrammarSubRule(i+1, tokens, nestedLevel)
 			if err != nil {
 				return nil, i, err
 			}
 			unionsubrule.terms = append(unionsubrule.terms, rule)
-			next = tokens[i]
+			if i <= len(tokens)-1 {
+				next = tokens[i]
+			}
 		}
 		rule = unionsubrule
 	}
@@ -270,9 +272,9 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (m
 			if nestedLevel <= 0 {
 				return subrule, i, fmt.Errorf("unexpected token - got closed paren without matching open paren")
 			}
-			return subrule, i, nil
+			return returnSingleChildOrParentRule(subrule), i, nil
 		case RULE_TOKEN_OR:
-			return subrule, i, nil
+			return returnSingleChildOrParentRule(subrule), i, nil
 		default:
 			return nil, i, fmt.Errorf("unexpected token: %v", t)
 		}
@@ -289,16 +291,18 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (m
 
 endOfRule:
 
-	var parsedRule mdGrammarRule = subrule
-	if len(subrule.terms) == 1 {
-		parsedRule = subrule.terms[0]
-	}
-
+	parsedRule := returnSingleChildOrParentRule(subrule)
 	if nestedLevel > 0 {
 		return parsedRule, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses", nestedLevel)
 	}
-
 	return parsedRule, i, nil
+}
+
+func returnSingleChildOrParentRule(rule *mdProductRule) mdGrammarRule {
+	if len(rule.terms) == 1 {
+		return rule.terms[0]
+	}
+	return rule
 }
 
 // Parse modifiers following a valid term, e.g. ?, *, +, {1,3}, etc.

@@ -225,13 +225,13 @@ func TestTokenize(t *testing.T) {
 		{
 			"newline",
 			"SOME_RULE\nANOTHER_RULE\ntoken",
-			[]mdGrammarRuleToken{rule("SOME_RULE"), nl(), rule("ANOTHER_RULE"), nl(), token("token")},
+			[]mdGrammarRuleToken{rule("SOME_RULE"), rule("ANOTHER_RULE"), token("token")},
 			nil,
 		},
 		{
 			"newline-multiple",
 			"\nSOME_RULE\n\nANOTHER_RULE\n\n\ntoken\n",
-			[]mdGrammarRuleToken{nl(), rule("SOME_RULE"), nl(), nl(), rule("ANOTHER_RULE"), nl(), nl(), nl(), token("token"), nl()},
+			[]mdGrammarRuleToken{rule("SOME_RULE"), rule("ANOTHER_RULE"), token("token")},
 			nil,
 		},
 	}
@@ -277,8 +277,6 @@ func readGrammar() (string, error) {
 	}
 	return string(bytes), nil
 }
-
-func nl() mdGrammarRuleToken { return &mdGrammarRuleNewline{} }
 
 func token(name string) mdGrammarRuleToken { return &mdGrammarRuleTokenName{name} }
 

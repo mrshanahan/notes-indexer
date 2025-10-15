@@ -9,8 +9,7 @@ import (
 type mdGrammarRuleTokenType int
 
 const (
-	RULE_TOKEN_NEWLINE mdGrammarRuleTokenType = iota
-	RULE_TOKEN_TOKEN_NAME
+	RULE_TOKEN_TOKEN_NAME mdGrammarRuleTokenType = iota
 	RULE_TOKEN_RULE_NAME
 	RULE_TOKEN_OPEN_PAREN
 	RULE_TOKEN_CLOSE_PAREN
@@ -31,12 +30,6 @@ const (
 type mdGrammarRuleToken interface {
 	GetType() mdGrammarRuleTokenType
 }
-
-type mdGrammarRuleNewline struct{}
-
-func (t *mdGrammarRuleNewline) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_NEWLINE }
-
-func (t *mdGrammarRuleNewline) String() string { return "NL" }
 
 type mdGrammarRuleTokenName struct {
 	Name string
@@ -148,7 +141,7 @@ func (t *mdGrammarRuleCharLiteral) String() string { return fmt.Sprintf("CHAR(%s
 
 var (
 	specialChars       string         = "[()+*|?<>:,{}]"
-	newlinePatt        *regexp.Regexp = regexp.MustCompile(`^\n\r?`)
+	newlinePatt        *regexp.Regexp = regexp.MustCompile(`^[\n\r]+`)
 	tokenPatt          *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([a-z][a-z0-9_]*)(%s|\s|$)`, specialChars))
 	rulePatt           *regexp.Regexp = regexp.MustCompile(fmt.Sprintf(`^([A-Z][A-Z0-9_]*)(%s|\s|$)`, specialChars))
 	wsPatt             *regexp.Regexp = regexp.MustCompile(`^\s+`)
@@ -163,7 +156,6 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 	cur := rule
 	for cur != "" {
 		if loc := newlinePatt.FindStringIndex(cur); loc != nil {
-			tokens = append(tokens, &mdGrammarRuleNewline{})
 			cur = cur[loc[1]:]
 		} else if loc := wsPatt.FindStringIndex(cur); loc != nil {
 			cur = cur[loc[1]:]
