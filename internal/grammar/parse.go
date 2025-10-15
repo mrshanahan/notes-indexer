@@ -252,11 +252,9 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (m
 			next := tokens[i+1]
 			if next.GetType() == RULE_TOKEN_OPEN_PAREN {
 				// TODO: handle function rule invocation or function rule definition
-				// NB: This could also be a subgroup.
-				//     Need to explicitly check
+				// NB: This could also be a subgroup. Need to explicitly check
 			} else if next.GetType() == RULE_TOKEN_COLON {
 				// end of rule - check exit conditions & return total rule
-				// TODO: just goto end here?
 				goto endOfRule
 			}
 			// else, just keep going
@@ -339,5 +337,19 @@ func parseFunctionRuleInvocation(i int, tokens []mdGrammarRuleToken) (mdGrammarR
 
 // Parse repeat pattern indicator, e.g. {1,3}
 func parseCustomRepeat(rule mdGrammarRule, i int, tokens []mdGrammarRuleToken) (mdGrammarRule, int, error) {
-	return nil, i, nil
+	if i+3 > len(tokens)-1 {
+		return rule, i, fmt.Errorf("unexpected EOF while attempting to parse custom repeat block")
+	}
+
+	fromToken, commaToken, toToken, closeToken := tokens[i], tokens[i+1], tokens[i+2], tokens[i+3]
+	if fromToken.GetType() != RULE_TOKEN_NUMBER_LITERAL ||
+		commaToken.GetType() != RULE_TOKEN_COMMA ||
+		toToken.GetType() != RULE_TOKEN_NUMBER_LITERAL ||
+		closeToken.GetType() != RULE_TOKEN_CLOSE_BRACE {
+		return rule, i, fmt.Errorf("invalid custom repeat block")
+	}
+
+	from := fromToken.(*mdGrammarRuleNumberLiteral).Value
+	to := toToken.(*mdGrammarRuleNumberLiteral).Value
+	return &mdCustomRepeatRule{rule, from, to}, i + 4, nil
 }

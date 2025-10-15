@@ -80,7 +80,7 @@ func TestParseGrammarRule(t *testing.T) {
 		},
 		{
 			"term-modifiers",
-			"TEST: (RULE1 RULE2)* (token1 | token2)? | 'a'+",
+			"TEST: (RULE1 RULE2)* (token1 | token2)? | 'a'+ | token3{3,4}",
 			map[string]mdGrammarRule{
 				"TEST": unionRule(
 					prodRule(
@@ -88,6 +88,7 @@ func TestParseGrammarRule(t *testing.T) {
 						atMostOneRule(unionRule(tokenRule("token1"), tokenRule("token2"))),
 					),
 					onePlusRule(literalRule("a")),
+					customRepeatRule(tokenRule("token3"), 3, 4),
 				),
 			},
 			nil,
@@ -110,6 +111,7 @@ func TestParseGrammarRule(t *testing.T) {
 			},
 			nil,
 		},
+		// TODO: ensure all major components are tested at EOF/end of rule
 		// TODO: error cases
 	}
 
@@ -166,6 +168,10 @@ func onePlusRule(rule mdGrammarRule) mdGrammarRule {
 
 func atMostOneRule(rule mdGrammarRule) mdGrammarRule {
 	return &mdAtMostOneRule{rule}
+}
+
+func customRepeatRule(rule mdGrammarRule, from, to int) mdGrammarRule {
+	return &mdCustomRepeatRule{rule, from, to}
 }
 
 func literalRule(value string) mdGrammarRule {
