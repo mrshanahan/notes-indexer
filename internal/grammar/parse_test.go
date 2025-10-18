@@ -111,12 +111,27 @@ func TestParseGrammarRule(t *testing.T) {
 			},
 			nil,
 		},
+		{
+			"group-defs-refs",
+			"TEST1: (<GRP>:token1 token2) 'a' <GRP>*",
+			map[string]mdGrammarRule{
+				"TEST1": prodRule(
+					&mdGroupDefinitionRule{
+						"GRP",
+						prodRule(tokenRule("token1"), tokenRule("token2")),
+					},
+					literalRule("a"),
+					zeroPlusRule(&mdGroupReferenceRule{"GRP"}),
+				),
+			},
+			nil,
+		},
 		// TODO: ensure all major components are tested at EOF/end of rule
 		// TODO: error cases
 	}
 
 	for _, test := range tests {
-		t.Run("parseGrammarRule", func(s *testing.T) {
+		t.Run(test.name, func(s *testing.T) {
 			actualOutput, actualError := parseGrammarRules(test.input)
 			if !reflect.DeepEqual(test.expectedOutput, actualOutput) {
 				s.Errorf("outputs not equal - expected=%v, actual=%v", test.expectedOutput, actualOutput)

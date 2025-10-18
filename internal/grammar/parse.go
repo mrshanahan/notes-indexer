@@ -20,19 +20,23 @@ const (
 	RULE_LITERAL
 	RULE_CUSTOMREPEAT
 	RULE_DEFINITION
+	RULE_GROUP_REFERENCE
+	RULE_GROUP_DEFINITION
 )
 
 var mdGrammarRuleTypeNames map[mdGrammarRuleType]string = map[mdGrammarRuleType]string{
-	RULE_TOKEN:        "TOKEN",
-	RULE_REF:          "RULE",
-	RULE_ATMOSTONE:    "OPTIONS",
-	RULE_UNION:        "UNION",
-	RULE_PRODUCT:      "PRODUCT",
-	RULE_ZEROPLUS:     "ZERO_PLUS",
-	RULE_ONEPLUS:      "ONE_PLUS",
-	RULE_LITERAL:      "LITERAL",
-	RULE_CUSTOMREPEAT: "CUSTOM_REPEAT",
-	RULE_DEFINITION:   "DEFINITION",
+	RULE_TOKEN:            "TOKEN",
+	RULE_REF:              "RULE",
+	RULE_ATMOSTONE:        "OPTIONS",
+	RULE_UNION:            "UNION",
+	RULE_PRODUCT:          "PRODUCT",
+	RULE_ZEROPLUS:         "ZERO_PLUS",
+	RULE_ONEPLUS:          "ONE_PLUS",
+	RULE_LITERAL:          "LITERAL",
+	RULE_CUSTOMREPEAT:     "CUSTOM_REPEAT",
+	RULE_DEFINITION:       "DEFINITION",
+	RULE_GROUP_REFERENCE:  "GROUP",
+	RULE_GROUP_DEFINITION: "GROUPDEF",
 }
 
 func (t mdGrammarRuleType) String() string {
@@ -138,6 +142,23 @@ func (r *mdDefinition) GetType() mdGrammarRuleType { return RULE_DEFINITION }
 
 func (r *mdDefinition) String() string { return fmt.Sprintf("DEFN(%s): %v", r.name, r.rule) }
 
+type mdGroupReferenceRule struct {
+	name string
+}
+
+func (r *mdGroupReferenceRule) GetType() mdGrammarRuleType { return RULE_GROUP_REFERENCE }
+
+func (r *mdGroupReferenceRule) String() string { return fmt.Sprintf("<%s>)", r.name) }
+
+type mdGroupDefinitionRule struct {
+	name string
+	rule mdGrammarRule
+}
+
+func (r *mdGroupDefinitionRule) GetType() mdGrammarRuleType { return RULE_GROUP_DEFINITION }
+
+func (r *mdGroupDefinitionRule) String() string { return fmt.Sprintf("(<%s>:%v)", r.name, r.rule) }
+
 func parseGrammarRules(rules string) (map[string]mdGrammarRule, error) {
 	var err error
 	tokens, err := tokenize(rules)
@@ -150,7 +171,7 @@ func parseGrammarRules(rules string) (map[string]mdGrammarRule, error) {
 	i := 0
 	var rule mdGrammarRule
 	rule, i, err = parseRuleDefinition(i, tokens)
-	for err == nil && i < len(tokens)-1 {
+	for err == nil && i <= len(tokens)-1 {
 		ruleDef := rule.(*mdDefinition)
 		ruleMap[ruleDef.name] = ruleDef.rule
 		rule, i, err = parseRuleDefinition(i, tokens)
@@ -191,24 +212,20 @@ func parseRuleDefinition(i int, tokens []mdGrammarRuleToken) (mdGrammarRule, int
 }
 
 func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (mdGrammarRule, int, error) {
-	rule, i, err := parseGrammarSubRule(i, tokens, nestedLevel)
-	if err != nil || i >= len(tokens)-1 {
+	rule, continueProcessing, i, err := parseGrammarSubRule(i, tokens, nestedLevel)
+	if err != nil || i > len(tokens)-1 {
 		return rule, i, err
 	}
 
-	next := tokens[i]
-	if next.GetType() == RULE_TOKEN_OR {
+	if continueProcessing {
 		// Sub-group completed due to hitting top-level OR - send it back in until no more ORs
 		unionsubrule := &mdUnionRule{[]mdGrammarRule{rule}}
-		for next.GetType() == RULE_TOKEN_OR && i <= len(tokens)-1 {
-			rule, i, err = parseGrammarSubRule(i+1, tokens, nestedLevel)
+		for continueProcessing && i <= len(tokens)-1 {
+			rule, continueProcessing, i, err = parseGrammarSubRule(i, tokens, nestedLevel)
 			if err != nil {
 				return nil, i, err
 			}
 			unionsubrule.terms = append(unionsubrule.terms, rule)
-			if i <= len(tokens)-1 {
-				next = tokens[i]
-			}
 		}
 		rule = unionsubrule
 	}
@@ -221,7 +238,7 @@ func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (mdGr
 // - Next tokens indicate a new rule definition (error if nestedLevel > 0)
 // - Next token is an OR
 // - Next token is a close paren (error if nestedLevel = 0)
-func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (mdGrammarRule, int, error) {
+func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (mdGrammarRule, bool, int, error) {
 	// TODO: Named groups
 	subrule := &mdProductRule{[]mdGrammarRule{}}
 	var rule mdGrammarRule
@@ -240,12 +257,26 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (m
 		case RULE_TOKEN_CHAR_LITERAL:
 			literal := t.(*mdGrammarRuleCharLiteral)
 			rule = &mdLiteralRule{literal.Value}
-			// i pointing to literal
+			i += 1
+			// i pointing to next token
 		case RULE_TOKEN_TOKEN_NAME:
 			// TODO: Could also be builtin function
 			token := t.(*mdGrammarRuleTokenName)
 			rule = &mdTokenRule{token.Name}
-			// i pointing to token name
+			i += 1
+			// i pointing to next token
+		case RULE_TOKEN_OPEN_BRACKET:
+			if i+2 > len(tokens)-1 {
+				return returnSingleChildOrParentRule(subrule), false, i, fmt.Errorf("expected rest of group ref, got EOF")
+			}
+			ruleToken, closeBracketToken := tokens[i+1], tokens[i+2]
+			if ruleToken.GetType() != RULE_TOKEN_RULE_NAME || closeBracketToken.GetType() != RULE_TOKEN_CLOSE_BRACKET {
+				return returnSingleChildOrParentRule(subrule), false, i, fmt.Errorf("expected rest of group ref, got %v %v", ruleToken, closeBracketToken)
+			}
+			i += 3
+			ruleRef := ruleToken.(*mdGrammarRuleRuleName)
+			rule = &mdGroupReferenceRule{ruleRef.Name}
+			// i pointing to next token
 		case RULE_TOKEN_RULE_NAME:
 			ref := t.(*mdGrammarRuleRuleName)
 			rule = &mdRefRule{ref.Name}
@@ -258,30 +289,36 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (m
 				goto endOfRule
 			}
 			// else, just keep going
-			// i pointing to rule name
+			i += 1
+			// i pointing to next token
 		case RULE_TOKEN_OPEN_PAREN:
-			rule, i, err = parseGrammarRule(i+1, tokens, nestedLevel+1)
+			var groupName string
+			groupName, i = tryParseGroupDefinition(i+1, tokens)
+			rule, i, err = parseGrammarRule(i, tokens, nestedLevel+1)
 			if err != nil {
-				return nil, i, err
+				return returnSingleChildOrParentRule(subrule), false, i, err
+			}
+			if groupName != "" {
+				rule = &mdGroupDefinitionRule{groupName, rule}
 			}
 			// only possibility here is RULE_TOKEN_CLOSE_PAREN
-			// i pointing to close paren
+			// i pointing to next token after close paren
 		case RULE_TOKEN_CLOSE_PAREN:
 			if nestedLevel <= 0 {
-				return subrule, i, fmt.Errorf("unexpected token - got closed paren without matching open paren")
+				return subrule, false, i, fmt.Errorf("unexpected token - got closed paren without matching open paren")
 			}
-			return returnSingleChildOrParentRule(subrule), i, nil
+			return returnSingleChildOrParentRule(subrule), false, i + 1, nil
 		case RULE_TOKEN_OR:
-			return returnSingleChildOrParentRule(subrule), i, nil
+			return returnSingleChildOrParentRule(subrule), true, i + 1, nil
 		default:
-			return nil, i, fmt.Errorf("unexpected token: %v", t)
+			return nil, false, i, fmt.Errorf("unexpected token: %v", t)
 		}
 
-		i += 1
+		// i += 1
 		var modRule mdGrammarRule
-		modRule, i, err = parseTermModifiers(rule, i, tokens)
+		modRule, i, err = tryParseTermModifiers(rule, i, tokens)
 		if err != nil {
-			return nil, i, err
+			return nil, false, i, err
 		}
 
 		subrule.terms = append(subrule.terms, modRule)
@@ -291,10 +328,12 @@ endOfRule:
 
 	parsedRule := returnSingleChildOrParentRule(subrule)
 	if nestedLevel > 0 {
-		return parsedRule, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses", nestedLevel)
+		return parsedRule, false, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses", nestedLevel)
 	}
-	return parsedRule, i, nil
+	return parsedRule, false, i, nil
 }
+
+// TODO: Standarize where i is pointing to on exit - final token, or next token?
 
 func returnSingleChildOrParentRule(rule *mdProductRule) mdGrammarRule {
 	if len(rule.terms) == 1 {
@@ -303,9 +342,26 @@ func returnSingleChildOrParentRule(rule *mdProductRule) mdGrammarRule {
 	return rule
 }
 
+func tryParseGroupDefinition(i int, tokens []mdGrammarRuleToken) (string, int) {
+	if i+3 > len(tokens)-1 {
+		return "", i
+	}
+
+	first, second, third, fourth := tokens[i], tokens[i+1], tokens[i+2], tokens[i+3]
+	if first.GetType() != RULE_TOKEN_OPEN_BRACKET ||
+		second.GetType() != RULE_TOKEN_RULE_NAME ||
+		third.GetType() != RULE_TOKEN_CLOSE_BRACKET ||
+		fourth.GetType() != RULE_TOKEN_COLON {
+		return "", i
+	}
+
+	ruleName := second.(*mdGrammarRuleRuleName)
+	return ruleName.Name, i + 4
+}
+
 // Parse modifiers following a valid term, e.g. ?, *, +, {1,3}, etc.
 // If nothing matches then just return the same rule at the same index
-func parseTermModifiers(rule mdGrammarRule, i int, tokens []mdGrammarRuleToken) (mdGrammarRule, int, error) {
+func tryParseTermModifiers(rule mdGrammarRule, i int, tokens []mdGrammarRuleToken) (mdGrammarRule, int, error) {
 	if i > len(tokens)-1 {
 		return rule, i, nil
 	}
