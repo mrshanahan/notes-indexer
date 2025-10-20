@@ -7,52 +7,9 @@ import (
 	"mrshanahan.com/notes-indexer/internal/util"
 )
 
-type mdGrammarRuleType int
-
-const (
-	RULE_TOKEN mdGrammarRuleType = iota
-	RULE_REF
-	RULE_FUNC_REF
-	RULE_ATMOSTONE
-	RULE_UNION
-	RULE_PRODUCT
-	RULE_ZEROPLUS
-	RULE_ONEPLUS
-	RULE_LITERAL
-	RULE_CUSTOMREPEAT
-	RULE_DEFINITION
-	RULE_FUNC_DEFINITION
-	RULE_GROUP_REFERENCE
-	RULE_GROUP_DEFINITION
-	RULE_REF_INVOCATION
-	RULE_INDETERMINATE
-)
-
-var mdGrammarRuleTypeNames map[mdGrammarRuleType]string = map[mdGrammarRuleType]string{
-	RULE_TOKEN:            "TOKEN",
-	RULE_REF:              "RULE",
-	RULE_FUNC_REF:         "FUNC",
-	RULE_ATMOSTONE:        "OPTIONS",
-	RULE_UNION:            "UNION",
-	RULE_PRODUCT:          "PRODUCT",
-	RULE_ZEROPLUS:         "ZERO_PLUS",
-	RULE_ONEPLUS:          "ONE_PLUS",
-	RULE_LITERAL:          "LITERAL",
-	RULE_CUSTOMREPEAT:     "CUSTOM_REPEAT",
-	RULE_DEFINITION:       "DEFINITION",
-	RULE_FUNC_DEFINITION:  "FUNC_DEFINITION",
-	RULE_GROUP_REFERENCE:  "GROUP",
-	RULE_GROUP_DEFINITION: "GROUPDEF",
-	RULE_INDETERMINATE:    "INDEFINITE",
-}
-
-func (t mdGrammarRuleType) String() string {
-	return mdGrammarRuleTypeNames[t]
-}
-
-type MDGrammarRule interface {
-	GetType() mdGrammarRuleType
-}
+/*
+ * Grammar rule values
+ */
 
 type mdGrammarValueType int
 
@@ -102,6 +59,66 @@ type mdNumberLiteralValue struct {
 func (v *mdNumberLiteralValue) GetType() mdGrammarValueType { return VALUE_NUMBER_LITERAL }
 
 func (v *mdNumberLiteralValue) String() string { return fmt.Sprintf("%d", v.value) }
+
+/*
+ * Grammar rule definitions
+ */
+
+type MDGrammarRuleDef struct {
+	Params []string
+	Rule   MDGrammarRule
+}
+
+/*
+ * Grammar rules
+ */
+
+type mdGrammarRuleType int
+
+const (
+	RULE_TOKEN mdGrammarRuleType = iota
+	RULE_REF
+	RULE_FUNC_REF
+	RULE_ATMOSTONE
+	RULE_UNION
+	RULE_PRODUCT
+	RULE_ZEROPLUS
+	RULE_ONEPLUS
+	RULE_LITERAL
+	RULE_CUSTOMREPEAT
+	RULE_DEFINITION
+	RULE_FUNC_DEFINITION
+	RULE_GROUP_REFERENCE
+	RULE_GROUP_DEFINITION
+	RULE_REF_INVOCATION
+	RULE_INDETERMINATE
+)
+
+var mdGrammarRuleTypeNames map[mdGrammarRuleType]string = map[mdGrammarRuleType]string{
+	RULE_TOKEN:            "TOKEN",
+	RULE_REF:              "RULE",
+	RULE_FUNC_REF:         "FUNC",
+	RULE_ATMOSTONE:        "OPTIONS",
+	RULE_UNION:            "UNION",
+	RULE_PRODUCT:          "PRODUCT",
+	RULE_ZEROPLUS:         "ZERO_PLUS",
+	RULE_ONEPLUS:          "ONE_PLUS",
+	RULE_LITERAL:          "LITERAL",
+	RULE_CUSTOMREPEAT:     "CUSTOM_REPEAT",
+	RULE_DEFINITION:       "DEFINITION",
+	RULE_FUNC_DEFINITION:  "FUNC_DEFINITION",
+	RULE_GROUP_REFERENCE:  "GROUP",
+	RULE_GROUP_DEFINITION: "GROUPDEF",
+	RULE_INDETERMINATE:    "INDEFINITE",
+}
+
+func (t mdGrammarRuleType) String() string {
+	return mdGrammarRuleTypeNames[t]
+}
+
+type MDGrammarRule interface {
+	GetType() mdGrammarRuleType
+}
 
 type mdTokenRule struct {
 	tokenType string
@@ -227,15 +244,16 @@ func (r *mdGroupDefinitionRule) GetType() mdGrammarRuleType { return RULE_GROUP_
 
 func (r *mdGroupDefinitionRule) String() string { return fmt.Sprintf("(<%s>:%v)", r.name, r.rule) }
 
-type mdFuncDefinitionRule struct {
+type mdFuncDefinition struct {
 	name   string
 	params []string
+	rule   MDGrammarRule
 }
 
-func (r *mdFuncDefinitionRule) GetType() mdGrammarRuleType { return RULE_FUNC_DEFINITION }
+func (r *mdFuncDefinition) GetType() mdGrammarRuleType { return RULE_FUNC_DEFINITION }
 
-func (r *mdFuncDefinitionRule) String() string {
-	return fmt.Sprintf("%s(%s)", r.name, strings.Join(r.params, ", "))
+func (r *mdFuncDefinition) String() string {
+	return fmt.Sprintf("FUNC_DEFN(%s %s): %v", r.name, strings.Join(r.params, ", "), r.rule)
 }
 
 type mdIndeterminateRuleType int
@@ -261,21 +279,22 @@ func (r *mdIndeterminateRule) String() string {
 	}
 }
 
-func ParseGrammarRules(rules string) (map[string]MDGrammarRule, error) {
+func ParseGrammarRules(rules string) (map[string]MDGrammarRuleDef, error) {
 	var err error
 	tokens, err := tokenize(rules)
 	if err != nil {
 		return nil, fmt.Errorf("failed to tokenize: %w", err)
 	}
 
-	ruleMap := map[string]MDGrammarRule{}
+	ruleMap := map[string]MDGrammarRuleDef{}
 
 	i := 0
 	var rule MDGrammarRule
 	rule, i, err = parseRuleDefinition(i, tokens)
 	for err == nil && i <= len(tokens)-1 {
-		ruleDef := rule.(*mdDefinition)
-		ruleMap[ruleDef.name] = ruleDef.rule
+		if err = setRuleDefinition(ruleMap, rule); err != nil {
+			return ruleMap, err
+		}
 		rule, i, err = parseRuleDefinition(i, tokens)
 	}
 
@@ -283,9 +302,28 @@ func ParseGrammarRules(rules string) (map[string]MDGrammarRule, error) {
 		return ruleMap, fmt.Errorf("failed to parse rule definition: %w", err)
 	}
 
-	ruleDef := rule.(*mdDefinition)
-	ruleMap[ruleDef.name] = ruleDef.rule
-	return ruleMap, nil
+	err = setRuleDefinition(ruleMap, rule)
+	return ruleMap, err
+}
+
+func setRuleDefinition(ruleMap map[string]MDGrammarRuleDef, def MDGrammarRule) error {
+	if def.GetType() == RULE_DEFINITION {
+		ruleDef := def.(*mdDefinition)
+		ruleMap[ruleDef.name] = MDGrammarRuleDef{
+			[]string{},
+			ruleDef.rule,
+		}
+	} else if def.GetType() == RULE_FUNC_DEFINITION {
+		funcRuleDef := def.(*mdFuncDefinition)
+		ruleMap[funcRuleDef.name] = MDGrammarRuleDef{
+			funcRuleDef.params,
+			funcRuleDef.rule,
+		}
+	} else {
+		return fmt.Errorf("invalid rule definition type: %v", def.GetType())
+	}
+
+	return nil
 }
 
 // Where are numeric literals valid?
@@ -298,19 +336,83 @@ func parseRuleDefinition(i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int
 	}
 
 	fst, snd := tokens[i], tokens[i+1]
-	if fst.GetType() != RULE_TOKEN_RULE_NAME || snd.GetType() != RULE_TOKEN_COLON {
-		return nil, i, fmt.Errorf("expected rule definition name, got %v %v", fst, snd)
+	if fst.GetType() != RULE_TOKEN_RULE_NAME {
+		return nil, i, fmt.Errorf("expected rule definition name, got %v", fst)
 	}
 
 	ruleDefName := fst.(*mdGrammarRuleRuleName).Name
+	if snd.GetType() == RULE_TOKEN_COLON {
+		// normal rule definition
+		var rule MDGrammarRule
+		var err error
+		rule, i, err = parseGrammarRule(i+2, tokens, 0)
+		if err != nil {
+			return nil, i + 2, fmt.Errorf("could not parse rule defined by definition %s: %w", ruleDefName, err)
+		}
+		return &mdDefinition{ruleDefName, rule}, i, nil
+	} else if snd.GetType() == RULE_TOKEN_OPEN_PAREN {
+		// function rule definition
+		var params []string
+		var rule MDGrammarRule
+		var err error
+		params, i, err = parseFuncRuleDefinitionParams(i+1, tokens)
+		if err != nil {
+			return nil, i, fmt.Errorf("could not parse arguments for function rule definition %s: %w", ruleDefName, err)
+		}
+		if tokens[i].GetType() != RULE_TOKEN_COLON {
+			return nil, i, fmt.Errorf("could not parse function rule defintiion - expected :, got %v", tokens[i])
+		}
 
-	var rule MDGrammarRule
-	var err error
-	rule, i, err = parseGrammarRule(i+2, tokens, 0)
-	if err != nil {
-		return nil, i + 2, fmt.Errorf("could not parse rule defined by definition %s: %w", ruleDefName, err)
+		rule, i, err = parseGrammarRule(i+1, tokens, 0)
+		if err != nil {
+			paramsStr := strings.Join(params, ", ")
+			return nil, i + 1, fmt.Errorf("could not parse rule defined by definition %s(%s): %w", ruleDefName, paramsStr, err)
+		}
+		return &mdFuncDefinition{ruleDefName, params, rule}, i, nil
+	} else {
+		// error
+		return nil, i + 1, fmt.Errorf("invalid token following rule definition name: %v", snd)
 	}
-	return &mdDefinition{ruleDefName, rule}, i, nil
+}
+
+func parseFuncRuleDefinitionParams(i int, tokens []mdGrammarRuleToken) ([]string, int, error) {
+	if i+2 > len(tokens)-1 { // open paren, >= 1 arg, close paren
+		return nil, i, fmt.Errorf("not enough tokens to parse function rule definition params")
+	}
+
+	if tokens[i].GetType() != RULE_TOKEN_OPEN_PAREN {
+		return nil, i, fmt.Errorf("unexpected token at beginning of function rule definition params - expected %v, got %v", RULE_TOKEN_OPEN_PAREN, tokens[i].GetType())
+	}
+
+	params := []string{}
+	i += 1
+
+	continueProcessing := true
+	for i+1 <= len(tokens)-1 && continueProcessing {
+		first, second := tokens[i], tokens[i+1]
+		if first.GetType() != RULE_TOKEN_TOKEN_NAME {
+			return nil, i, fmt.Errorf("unexpected token in function rule definition params - expected param, got %v", first)
+		}
+
+		param := first.(*mdGrammarRuleTokenName).Name
+		params = append(params, param)
+		if second.GetType() == RULE_TOKEN_CLOSE_PAREN {
+			continueProcessing = false
+		} else if second.GetType() == RULE_TOKEN_COMMA {
+			i += 2
+		} else {
+			return nil, i + 1, fmt.Errorf("unexpected token in function rule definition params - expected comma, got %v", second)
+		}
+	}
+
+	// i always pointing to last valid parameter
+
+	if i+1 > len(tokens)-1 {
+		return nil, i, fmt.Errorf("failed to parse function rule definition params - expected end of list, got %v %v",
+			tokens[len(tokens)-2], tokens[len(tokens)-1])
+	}
+
+	return params, i + 2, nil
 }
 
 func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGrammarRule, int, error) {
