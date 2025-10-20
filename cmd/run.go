@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"mrshanahan.com/notes-indexer/internal/grammar"
 	"mrshanahan.com/notes-indexer/internal/util"
 	"mrshanahan.com/notes-indexer/pkg/stemmer"
 	"mrshanahan.com/notes-indexer/pkg/tokenizer"
@@ -25,6 +26,8 @@ func main() {
 		tokenize()
 	} else if strings.ToLower(command) == "markdown" {
 		parseMarkdown()
+	} else if strings.ToLower(command) == "parse-grammar" {
+		parseGrammar()
 	} else {
 		fmt.Fprintf(os.Stderr, "error: invalid command: %s", command)
 		os.Exit(1)
@@ -63,6 +66,32 @@ func parseMarkdown() {
 	// 	}
 	// 	log.Printf("%v", doc)
 	// }
+}
+
+func parseGrammar() {
+	var text string
+	if len(os.Args) > 2 {
+		text = strings.Join(os.Args[2:], " ")
+	} else {
+		scanner := bufio.NewScanner(os.Stdin)
+		lines := []string{}
+
+		for scanner.Scan() {
+			lines = append(lines, scanner.Text())
+		}
+		if err := scanner.Err(); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+
+		text = strings.Join(lines, "\n")
+	}
+
+	ast, err := grammar.ParseGrammarRules(text)
+	if err != nil {
+		log.Fatalf("error: failed to parse grammar input: %v", err)
+	}
+	fmt.Println(ast)
 }
 
 func tokenize() {
