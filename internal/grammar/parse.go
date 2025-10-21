@@ -731,11 +731,6 @@ func tryParseTermModifiers(rule MDGrammarRule, i int, tokens []mdGrammarRuleToke
 	}
 }
 
-// Parse invocation block, e.g. (1, len(<INDENT>))
-func parseFunctionRuleInvocation(i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int, error) {
-	return nil, i, nil
-}
-
 // Parse repeat pattern indicator, e.g. {1,3}
 func parseCustomRepeat(rule MDGrammarRule, i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int, error) {
 	if i+3 > len(tokens)-1 {

@@ -47,77 +47,42 @@ func (t *mdGrammarRuleRuleName) GetType() mdGrammarRuleTokenType { return RULE_T
 
 func (t *mdGrammarRuleRuleName) String() string { return fmt.Sprintf("RULE(%s)", t.Name) }
 
-type mdGrammarRuleOpenParen struct{}
+type mdGrammarRuleSpecialChar struct {
+	Type mdGrammarRuleTokenType
+}
 
-func (t *mdGrammarRuleOpenParen) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OPEN_PAREN }
+func (t *mdGrammarRuleSpecialChar) GetType() mdGrammarRuleTokenType { return t.Type }
 
-func (t *mdGrammarRuleOpenParen) String() string { return "(" }
-
-type mdGrammarRuleCloseParen struct{}
-
-func (t *mdGrammarRuleCloseParen) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_CLOSE_PAREN }
-
-func (t *mdGrammarRuleCloseParen) String() string { return ")" }
-
-type mdGrammarRuleZeroOrMore struct{}
-
-func (t *mdGrammarRuleZeroOrMore) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_ZEROPLUS }
-
-func (t *mdGrammarRuleZeroOrMore) String() string { return "*" }
-
-type mdGrammarRuleOneOrMore struct{}
-
-func (t *mdGrammarRuleOneOrMore) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_ONEPLUS }
-
-func (t *mdGrammarRuleOneOrMore) String() string { return "+" }
-
-type mdGrammarRuleAtMostOne struct{}
-
-func (t *mdGrammarRuleAtMostOne) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_ATMOSTONE }
-
-func (t *mdGrammarRuleAtMostOne) String() string { return "?" }
-
-type mdGrammarRuleOr struct{}
-
-func (t *mdGrammarRuleOr) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OR }
-
-func (t *mdGrammarRuleOr) String() string { return "|" }
-
-type mdGrammarRuleOpenBracket struct{}
-
-func (t *mdGrammarRuleOpenBracket) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OPEN_BRACKET }
-
-func (t *mdGrammarRuleOpenBracket) String() string { return "<" }
-
-type mdGrammarRuleCloseBracket struct{}
-
-func (t *mdGrammarRuleCloseBracket) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_CLOSE_BRACKET }
-
-func (t *mdGrammarRuleCloseBracket) String() string { return ">" }
-
-type mdGrammarRuleOpenBrace struct{}
-
-func (t *mdGrammarRuleOpenBrace) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_OPEN_BRACE }
-
-func (t *mdGrammarRuleOpenBrace) String() string { return "{" }
-
-type mdGrammarRuleCloseBrace struct{}
-
-func (t *mdGrammarRuleCloseBrace) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_CLOSE_BRACE }
-
-func (t *mdGrammarRuleCloseBrace) String() string { return "}" }
-
-type mdGrammarRuleColon struct{}
-
-func (t *mdGrammarRuleColon) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_COLON }
-
-func (t *mdGrammarRuleColon) String() string { return ":" }
-
-type mdGrammarRuleComma struct{}
-
-func (t *mdGrammarRuleComma) GetType() mdGrammarRuleTokenType { return RULE_TOKEN_COMMA }
-
-func (t *mdGrammarRuleComma) String() string { return "," }
+func (t *mdGrammarRuleSpecialChar) String() string {
+	switch t.Type {
+	case RULE_TOKEN_OPEN_PAREN:
+		return "("
+	case RULE_TOKEN_CLOSE_PAREN:
+		return ")"
+	case RULE_TOKEN_OPEN_BRACE:
+		return "{"
+	case RULE_TOKEN_CLOSE_BRACE:
+		return "}"
+	case RULE_TOKEN_OPEN_BRACKET:
+		return "<"
+	case RULE_TOKEN_CLOSE_BRACKET:
+		return ">"
+	case RULE_TOKEN_COLON:
+		return ":"
+	case RULE_TOKEN_COMMA:
+		return ","
+	case RULE_TOKEN_ZEROPLUS:
+		return "*"
+	case RULE_TOKEN_ONEPLUS:
+		return "+"
+	case RULE_TOKEN_ATMOSTONE:
+		return "?"
+	case RULE_TOKEN_OR:
+		return "|"
+	default:
+		return ""
+	}
+}
 
 type mdGrammarRuleNumberLiteral struct {
 	Value int
@@ -183,29 +148,29 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 			var charToken mdGrammarRuleToken
 			switch cur[0] {
 			case '(':
-				charToken = &mdGrammarRuleOpenParen{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_PAREN}
 			case ')':
-				charToken = &mdGrammarRuleCloseParen{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_PAREN}
 			case '+':
-				charToken = &mdGrammarRuleOneOrMore{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_ONEPLUS}
 			case '*':
-				charToken = &mdGrammarRuleZeroOrMore{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_ZEROPLUS}
 			case '|':
-				charToken = &mdGrammarRuleOr{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_OR}
 			case '?':
-				charToken = &mdGrammarRuleAtMostOne{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_ATMOSTONE}
 			case '<':
-				charToken = &mdGrammarRuleOpenBracket{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACKET}
 			case '>':
-				charToken = &mdGrammarRuleCloseBracket{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACKET}
 			case ':':
-				charToken = &mdGrammarRuleColon{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_COLON}
 			case ',':
-				charToken = &mdGrammarRuleComma{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_COMMA}
 			case '{':
-				charToken = &mdGrammarRuleOpenBrace{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACE}
 			case '}':
-				charToken = &mdGrammarRuleCloseBrace{}
+				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACE}
 			default:
 				return tokens, fmt.Errorf("unrecognized special character: %c", cur[0])
 			}

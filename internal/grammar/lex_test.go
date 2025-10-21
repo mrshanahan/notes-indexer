@@ -282,29 +282,29 @@ func token(name string) mdGrammarRuleToken { return &mdGrammarRuleTokenName{name
 
 func rule(name string) mdGrammarRuleToken { return &mdGrammarRuleRuleName{name} }
 
-func zeroOrMore() mdGrammarRuleToken { return &mdGrammarRuleZeroOrMore{} }
+func zeroOrMore() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_ZEROPLUS} }
 
-func oneOrMore() mdGrammarRuleToken { return &mdGrammarRuleOneOrMore{} }
+func oneOrMore() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_ONEPLUS} }
 
-func atMostOne() mdGrammarRuleToken { return &mdGrammarRuleAtMostOne{} }
+func atMostOne() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_ATMOSTONE} }
 
-func oparen() mdGrammarRuleToken { return &mdGrammarRuleOpenParen{} }
+func oparen() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_PAREN} }
 
-func cparen() mdGrammarRuleToken { return &mdGrammarRuleCloseParen{} }
+func cparen() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_PAREN} }
 
-func or() mdGrammarRuleToken { return &mdGrammarRuleOr{} }
+func or() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_OR} }
 
-func obracket() mdGrammarRuleToken { return &mdGrammarRuleOpenBracket{} }
+func obracket() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACKET} }
 
-func cbracket() mdGrammarRuleToken { return &mdGrammarRuleCloseBracket{} }
+func cbracket() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACKET} }
 
-func obrace() mdGrammarRuleToken { return &mdGrammarRuleOpenBrace{} }
+func obrace() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACE} }
 
-func cbrace() mdGrammarRuleToken { return &mdGrammarRuleCloseBrace{} }
+func cbrace() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACE} }
 
-func colon() mdGrammarRuleToken { return &mdGrammarRuleColon{} }
+func colon() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_COLON} }
 
-func comma() mdGrammarRuleToken { return &mdGrammarRuleComma{} }
+func comma() mdGrammarRuleToken { return &mdGrammarRuleSpecialChar{RULE_TOKEN_COMMA} }
 
 func number(x int) mdGrammarRuleToken { return &mdGrammarRuleNumberLiteral{x} }
 
