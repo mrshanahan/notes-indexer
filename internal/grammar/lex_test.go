@@ -19,19 +19,21 @@ func TestTokenize(t *testing.T) {
 		{
 			"just-token-name",
 			"some_token_123",
-			[]mdGrammarRuleToken{token("some_token_123", 0, len("some_token_123"))},
+			[]mdGrammarRuleToken{token("some_token_123", 0, 0, len("some_token_123"))},
 			nil,
 		},
 		{
 			"just-rule-name",
 			"SOME_RULE_123",
-			[]mdGrammarRuleToken{rule("SOME_RULE_123", 0, len("SOME_RULE_123"))},
+			[]mdGrammarRuleToken{rule("SOME_RULE_123", 0, 0, len("SOME_RULE_123"))},
 			nil,
 		},
 		{
 			"rule-and-token",
 			"SOME_RULE some_token",
-			[]mdGrammarRuleToken{rule("SOME_RULE", 0, len("SOME_RULE")), token("some_token", len("SOME_RULE "), len("SOME_RULE some_token"))},
+			[]mdGrammarRuleToken{
+				rule("SOME_RULE", 0, 0, len("SOME_RULE")),
+				token("some_token", 0, len("SOME_RULE "), len("SOME_RULE some_token"))},
 			nil,
 		},
 		{
@@ -55,40 +57,40 @@ func TestTokenize(t *testing.T) {
 		{
 			"err-no-alpha-token-rule",
 			"123_456",
-			[]mdGrammarRuleToken{number(123, 0, 3)},
+			[]mdGrammarRuleToken{number(123, 0, 0, 3)},
 			fmt.Errorf("could not process rest of rule string: _456"),
 		},
 		{
 			"err-returns-partial",
 			"SOME_RULE blah-blah some_token",
-			[]mdGrammarRuleToken{rule("SOME_RULE", 0, len("SOME_RULE"))},
+			[]mdGrammarRuleToken{rule("SOME_RULE", 0, 0, len("SOME_RULE"))},
 			fmt.Errorf("could not process rest of rule string: blah-blah some_token"),
 		},
 		{
 			"zero-or-more-tokens",
 			"some_token*",
-			[]mdGrammarRuleToken{token("some_token", 0, len("some_token")), zeroOrMore(len("some_token"))},
+			[]mdGrammarRuleToken{token("some_token", 0, 0, len("some_token")), zeroOrMore(0, len("some_token"))},
 			nil,
 		},
 		{
 			"one-or-more-tokens",
 			"some_token+",
-			[]mdGrammarRuleToken{token("some_token", 0, len("some_token")), oneOrMore(len("some_token"))},
+			[]mdGrammarRuleToken{token("some_token", 0, 0, len("some_token")), oneOrMore(0, len("some_token"))},
 			nil,
 		},
 		{
 			"at-most-one-token",
 			"some_token?",
-			[]mdGrammarRuleToken{token("some_token", 0, len("some_token")), atMostOne(len("some_token"))},
+			[]mdGrammarRuleToken{token("some_token", 0, 0, len("some_token")), atMostOne(0, len("some_token"))},
 			nil,
 		},
 		{
 			"or-tokens",
 			"some_token | another_token",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				or(len("some_token ")),
-				token("another_token", len("some_token | "), len("some_token | another_token")),
+				token("some_token", 0, 0, len("some_token")),
+				or(0, len("some_token ")),
+				token("another_token", 0, len("some_token | "), len("some_token | another_token")),
 			},
 			nil,
 		},
@@ -97,31 +99,31 @@ func TestTokenize(t *testing.T) {
 			"some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE*",
 			[]mdGrammarRuleToken{
 				token("some_token",
-					0, len("some_token")),
+					0, 0, len("some_token")),
 				token("another_token",
-					len("some_token "), len("some_token another_token")),
+					0, len("some_token "), len("some_token another_token")),
 				or(
-					len("some_token another_token ")),
+					0, len("some_token another_token ")),
 				oparen(
-					len("some_token another_token | ")),
+					0, len("some_token another_token | ")),
 				rule("THIS_RULE",
-					len("some_token another_token | ("), len("some_token another_token | (THIS_RULE")),
+					0, len("some_token another_token | ("), len("some_token another_token | (THIS_RULE")),
 				rule("THAT_RULE",
-					len("some_token another_token | (THIS_RULE "), len("some_token another_token | (THIS_RULE THAT_RULE")),
+					0, len("some_token another_token | (THIS_RULE "), len("some_token another_token | (THIS_RULE THAT_RULE")),
 				cparen(
-					len("some_token another_token | (THIS_RULE THAT_RULE")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE")),
 				oneOrMore(
-					len("some_token another_token | (THIS_RULE THAT_RULE)")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)")),
 				or(
-					len("some_token another_token | (THIS_RULE THAT_RULE)+ ")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)+ ")),
 				token("some_token",
-					len("some_token another_token | (THIS_RULE THAT_RULE)+ | "), len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)+ | "), len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token")),
 				atMostOne(
-					len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token")),
 				rule("ANOTHER_RULE",
-					len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? "), len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? "), len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE")),
 				zeroOrMore(
-					len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE")),
+					0, len("some_token another_token | (THIS_RULE THAT_RULE)+ | some_token? ANOTHER_RULE")),
 			},
 			nil,
 		},
@@ -135,32 +137,32 @@ func TestTokenize(t *testing.T) {
 			"comment-partial-line",
 			"some_token | ANOTHER_RULE # this_is_a_comment",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				or(len("some_token ")),
-				rule("ANOTHER_RULE", len("some_token | "), len("some_token | ANOTHER_RULE")),
+				token("some_token", 0, 0, len("some_token")),
+				or(0, len("some_token ")),
+				rule("ANOTHER_RULE", 0, len("some_token | "), len("some_token | ANOTHER_RULE")),
 			},
 			nil,
 		},
 		{
 			"valid-rule-definition",
 			"ANOTHER_RULE:",
-			[]mdGrammarRuleToken{rule("ANOTHER_RULE", 0, len("ANOTHER_RULE")), colon(len("ANOTHER_RULE"))},
+			[]mdGrammarRuleToken{rule("ANOTHER_RULE", 0, 0, len("ANOTHER_RULE")), colon(0, len("ANOTHER_RULE"))},
 			nil,
 		},
 		{
 			"rule-definition-token", // This will be an error during parsing, but is fine for tokenization.
 			"another_rule:",
-			[]mdGrammarRuleToken{token("another_rule", 0, len("another_rule")), colon(len("another_rule"))},
+			[]mdGrammarRuleToken{token("another_rule", 0, 0, len("another_rule")), colon(0, len("another_rule"))},
 			nil,
 		},
 		{
 			"rule-definition-middle-of-line", // This will be an error during parsing, but is fine for tokenization.
 			"RULE_NAME ANOTHER_RULE: token_name",
 			[]mdGrammarRuleToken{
-				rule("RULE_NAME", 0, len("RULE_NAME")),
-				rule("ANOTHER_RULE", len("RULE_NAME "), len("RULE_NAME ANOTHER_RULE")),
-				colon(len("RULE_NAME ANOTHER_RULE")),
-				token("token_name", len("RULE_NAME ANOTHER_RULE: "), len("RULE_NAME ANOTHER_RULE: token_name")),
+				rule("RULE_NAME", 0, 0, len("RULE_NAME")),
+				rule("ANOTHER_RULE", 0, len("RULE_NAME "), len("RULE_NAME ANOTHER_RULE")),
+				colon(0, len("RULE_NAME ANOTHER_RULE")),
+				token("token_name", 0, len("RULE_NAME ANOTHER_RULE: "), len("RULE_NAME ANOTHER_RULE: token_name")),
 			},
 			nil,
 		},
@@ -168,9 +170,9 @@ func TestTokenize(t *testing.T) {
 			"rule-definition-no-following-space", // This will be an error during parsing, but is fine for tokenization.
 			"ANOTHER_RULE:token_name",
 			[]mdGrammarRuleToken{
-				rule("ANOTHER_RULE", 0, len("ANOTHER_RULE")),
-				colon(len("ANOTHER_RULE")),
-				token("token_name", len("ANOTHER_RULE:"), len("ANOTHER_RULE:token_name")),
+				rule("ANOTHER_RULE", 0, 0, len("ANOTHER_RULE")),
+				colon(0, len("ANOTHER_RULE")),
+				token("token_name", 0, len("ANOTHER_RULE:"), len("ANOTHER_RULE:token_name")),
 			},
 			nil,
 		},
@@ -178,14 +180,14 @@ func TestTokenize(t *testing.T) {
 			"capture-ref",
 			"<ref>:this is a test",
 			[]mdGrammarRuleToken{
-				obracket(0),
-				token("ref", len("<"), len("<ref")),
-				cbracket(len("<ref")),
-				colon(len("<ref>")),
-				token("this", len("<ref>:"), len("<ref>:this")),
-				token("is", len("<ref>:this "), len("<ref>:this is")),
-				token("a", len("<ref>:this is "), len("<ref>:this is a")),
-				token("test", len("<ref>:this is a "), len("<ref>:this is a test")),
+				obracket(0, 0),
+				token("ref", 0, len("<"), len("<ref")),
+				cbracket(0, len("<ref")),
+				colon(0, len("<ref>")),
+				token("this", 0, len("<ref>:"), len("<ref>:this")),
+				token("is", 0, len("<ref>:this "), len("<ref>:this is")),
+				token("a", 0, len("<ref>:this is "), len("<ref>:this is a")),
+				token("test", 0, len("<ref>:this is a "), len("<ref>:this is a test")),
 			},
 			nil,
 		},
@@ -193,13 +195,13 @@ func TestTokenize(t *testing.T) {
 			"rule-function-def",
 			"SOME_FUNC(n, m):",
 			[]mdGrammarRuleToken{
-				rule("SOME_FUNC", 0, len("SOME_FUNC")),
-				oparen(len("SOME_FUNC")),
-				token("n", len("SOME_FUNC("), len("SOME_FUNC(n")),
-				comma(len("SOME_FUNC(n")),
-				token("m", len("SOME_FUNC(n, "), len("SOME_FUNC(n, m")),
-				cparen(len("SOME_FUNC(n, m")),
-				colon(len("SOME_FUNC(n, m)")),
+				rule("SOME_FUNC", 0, 0, len("SOME_FUNC")),
+				oparen(0, len("SOME_FUNC")),
+				token("n", 0, len("SOME_FUNC("), len("SOME_FUNC(n")),
+				comma(0, len("SOME_FUNC(n")),
+				token("m", 0, len("SOME_FUNC(n, "), len("SOME_FUNC(n, m")),
+				cparen(0, len("SOME_FUNC(n, m")),
+				colon(0, len("SOME_FUNC(n, m)")),
 			},
 			nil,
 		},
@@ -207,13 +209,13 @@ func TestTokenize(t *testing.T) {
 			"rule-function-invoke",
 			"some_token SOME_FUNC(n, m)",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				rule("SOME_FUNC", len("some_token "), len("some_token SOME_FUNC")),
-				oparen(len("some_token SOME_FUNC")),
-				token("n", len("some_token SOME_FUNC("), len("some_token SOME_FUNC(n")),
-				comma(len("some_token SOME_FUNC(n")),
-				token("m", len("some_token SOME_FUNC(n, "), len("some_token SOME_FUNC(n, m")),
-				cparen(len("some_token SOME_FUNC(n, m")),
+				token("some_token", 0, 0, len("some_token")),
+				rule("SOME_FUNC", 0, len("some_token "), len("some_token SOME_FUNC")),
+				oparen(0, len("some_token SOME_FUNC")),
+				token("n", 0, len("some_token SOME_FUNC("), len("some_token SOME_FUNC(n")),
+				comma(0, len("some_token SOME_FUNC(n")),
+				token("m", 0, len("some_token SOME_FUNC(n, "), len("some_token SOME_FUNC(n, m")),
+				cparen(0, len("some_token SOME_FUNC(n, m")),
 			},
 			nil,
 		},
@@ -221,12 +223,12 @@ func TestTokenize(t *testing.T) {
 			"multiple-tokens-braces",
 			"some_token{1,3}",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				obrace(len("some_token")),
-				number(1, len("some_token{"), len("some_token{1")),
-				comma(len("some_token{1")),
-				number(3, len("some_token{1,"), len("some_token{1,3")),
-				cbrace(len("some_token{1,3")),
+				token("some_token", 0, 0, len("some_token")),
+				obrace(0, len("some_token")),
+				number(1, 0, len("some_token{"), len("some_token{1")),
+				comma(0, len("some_token{1")),
+				number(3, 0, len("some_token{1,"), len("some_token{1,3")),
+				cbrace(0, len("some_token{1,3")),
 			},
 			nil,
 		},
@@ -234,9 +236,9 @@ func TestTokenize(t *testing.T) {
 			"literal-number",
 			"some_token 123 another_token",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				number(123, len("some_token "), len("some_token 123")),
-				token("another_token", len("some_token 123 "), len("some_token 123 another_token")),
+				token("some_token", 0, 0, len("some_token")),
+				number(123, 0, len("some_token "), len("some_token 123")),
+				token("another_token", 0, len("some_token 123 "), len("some_token 123 another_token")),
 			},
 			nil,
 		},
@@ -244,9 +246,9 @@ func TestTokenize(t *testing.T) {
 			"zero-prefix-literal-number",
 			"some_token 0123 another_token",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				number(123, len("some_token "), len("some_token 0123")),
-				token("another_token", len("some_token 0123 "), len("some_token 0123 another_token")),
+				token("some_token", 0, 0, len("some_token")),
+				number(123, 0, len("some_token "), len("some_token 0123")),
+				token("another_token", 0, len("some_token 0123 "), len("some_token 0123 another_token")),
 			},
 			nil,
 		},
@@ -254,18 +256,18 @@ func TestTokenize(t *testing.T) {
 			"literal-number-in-context",
 			"some_token SOME_FUNC(n, plus(n, 1))",
 			[]mdGrammarRuleToken{
-				token("some_token", 0, len("some_token")),
-				rule("SOME_FUNC", len("some_token "), len("some_token SOME_FUNC")),
-				oparen(len("some_token SOME_FUNC")),
-				token("n", len("some_token SOME_FUNC("), len("some_token SOME_FUNC(n")),
-				comma(len("some_token SOME_FUNC(n")),
-				token("plus", len("some_token SOME_FUNC(n, "), len("some_token SOME_FUNC(n, plus")),
-				oparen(len("some_token SOME_FUNC(n, plus")),
-				token("n", len("some_token SOME_FUNC(n, plus("), len("some_token SOME_FUNC(n, plus(n")),
-				comma(len("some_token SOME_FUNC(n, plus(n")),
-				number(1, len("some_token SOME_FUNC(n, plus(n, "), len("some_token SOME_FUNC(n, plus(n, 1")),
-				cparen(len("some_token SOME_FUNC(n, plus(n, 1")),
-				cparen(len("some_token SOME_FUNC(n, plus(n, 1)")),
+				token("some_token", 0, 0, len("some_token")),
+				rule("SOME_FUNC", 0, len("some_token "), len("some_token SOME_FUNC")),
+				oparen(0, len("some_token SOME_FUNC")),
+				token("n", 0, len("some_token SOME_FUNC("), len("some_token SOME_FUNC(n")),
+				comma(0, len("some_token SOME_FUNC(n")),
+				token("plus", 0, len("some_token SOME_FUNC(n, "), len("some_token SOME_FUNC(n, plus")),
+				oparen(0, len("some_token SOME_FUNC(n, plus")),
+				token("n", 0, len("some_token SOME_FUNC(n, plus("), len("some_token SOME_FUNC(n, plus(n")),
+				comma(0, len("some_token SOME_FUNC(n, plus(n")),
+				number(1, 0, len("some_token SOME_FUNC(n, plus(n, "), len("some_token SOME_FUNC(n, plus(n, 1")),
+				cparen(0, len("some_token SOME_FUNC(n, plus(n, 1")),
+				cparen(0, len("some_token SOME_FUNC(n, plus(n, 1)")),
 			},
 			nil,
 		},
@@ -273,10 +275,10 @@ func TestTokenize(t *testing.T) {
 			"char-literal",
 			"SOME_RULE '\\'? another_token",
 			[]mdGrammarRuleToken{
-				rule("SOME_RULE", 0, len("SOME_RULE")),
-				char("\\", len("SOME_RULE "), len("SOME_RULE '\\'")),
-				atMostOne(len("SOME_RULE '\\'")),
-				token("another_token", len("SOME_RULE '\\'? "), len("SOME_RULE '\\'? another_token")),
+				rule("SOME_RULE", 0, 0, len("SOME_RULE")),
+				char("\\", 0, len("SOME_RULE "), len("SOME_RULE '\\'")),
+				atMostOne(0, len("SOME_RULE '\\'")),
+				token("another_token", 0, len("SOME_RULE '\\'? "), len("SOME_RULE '\\'? another_token")),
 			},
 			nil,
 		},
@@ -284,10 +286,10 @@ func TestTokenize(t *testing.T) {
 			"squot-char-literal",
 			"SOME_RULE '''? another_token",
 			[]mdGrammarRuleToken{
-				rule("SOME_RULE", 0, len("SOME_RULE")),
-				char("'", len("SOME_RULE "), len("SOME_RULE '''")),
-				atMostOne(len("SOME_RULE '''")),
-				token("another_token", len("SOME_RULE '''? "), len("SOME_RULE '''? another_token")),
+				rule("SOME_RULE", 0, 0, len("SOME_RULE")),
+				char("'", 0, len("SOME_RULE "), len("SOME_RULE '''")),
+				atMostOne(0, len("SOME_RULE '''")),
+				token("another_token", 0, len("SOME_RULE '''? "), len("SOME_RULE '''? another_token")),
 			},
 			nil,
 		},
@@ -300,16 +302,16 @@ func TestTokenize(t *testing.T) {
 		{
 			"err-char-literal-is-string",
 			"SOME_RULE 'abc'? another_token",
-			[]mdGrammarRuleToken{rule("SOME_RULE", 0, len("SOME_RULE"))},
+			[]mdGrammarRuleToken{rule("SOME_RULE", 0, 0, len("SOME_RULE"))},
 			fmt.Errorf("could not process rest of rule string: 'abc'? another_token"),
 		},
 		{
 			"newline",
 			"SOME_RULE\nANOTHER_RULE\ntoken",
 			[]mdGrammarRuleToken{
-				rule("SOME_RULE", 0, len("SOME_RULE")),
-				rule("ANOTHER_RULE", len("SOME_RULE\n"), len("SOME_RULE\nANOTHER_RULE")),
-				token("token", len("SOME_RULE\nANOTHER_RULE\n"), len("SOME_RULE\nANOTHER_RULE\ntoken")),
+				rule("SOME_RULE", 0, 0, len("SOME_RULE")),
+				rule("ANOTHER_RULE", 1, len("SOME_RULE\n"), len("SOME_RULE\nANOTHER_RULE")),
+				token("token", 2, len("SOME_RULE\nANOTHER_RULE\n"), len("SOME_RULE\nANOTHER_RULE\ntoken")),
 			},
 			nil,
 		},
@@ -317,9 +319,9 @@ func TestTokenize(t *testing.T) {
 			"newline-multiple",
 			"\nSOME_RULE\n\nANOTHER_RULE\n\n\ntoken\n",
 			[]mdGrammarRuleToken{
-				rule("SOME_RULE", len("\n"), len("\nSOME_RULE")),
-				rule("ANOTHER_RULE", len("\nSOME_RULE\n\n"), len("\nSOME_RULE\n\nANOTHER_RULE")),
-				token("token", len("\nSOME_RULE\n\nANOTHER_RULE\n\n\n"), len("\nSOME_RULE\n\nANOTHER_RULE\n\n\ntoken")),
+				rule("SOME_RULE", 1, len("\n"), len("\nSOME_RULE")),
+				rule("ANOTHER_RULE", 3, len("\nSOME_RULE\n\n"), len("\nSOME_RULE\n\nANOTHER_RULE")),
+				token("token", 6, len("\nSOME_RULE\n\nANOTHER_RULE\n\n\n"), len("\nSOME_RULE\n\nANOTHER_RULE\n\n\ntoken")),
 			},
 			nil,
 		},
@@ -367,66 +369,66 @@ func readGrammar() (string, error) {
 	return string(bytes), nil
 }
 
-func token(name string, from, to int) mdGrammarRuleToken {
-	return &mdGrammarRuleTokenName{name, []int{from, to}}
+func token(name string, line, from, to int) mdGrammarRuleToken {
+	return &mdGrammarRuleTokenName{name, []int{line, from, to}}
 }
 
-func rule(name string, from, to int) mdGrammarRuleToken {
-	return &mdGrammarRuleRuleName{name, []int{from, to}}
+func rule(name string, line, from, to int) mdGrammarRuleToken {
+	return &mdGrammarRuleRuleName{name, []int{line, from, to}}
 }
 
-func zeroOrMore(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ZEROPLUS, []int{idx, idx + 1}}
+func zeroOrMore(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ZEROPLUS, []int{line, idx, idx + 1}}
 }
 
-func oneOrMore(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ONEPLUS, []int{idx, idx + 1}}
+func oneOrMore(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ONEPLUS, []int{line, idx, idx + 1}}
 }
 
-func atMostOne(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ATMOSTONE, []int{idx, idx + 1}}
+func atMostOne(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_ATMOSTONE, []int{line, idx, idx + 1}}
 }
 
-func oparen(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_PAREN, []int{idx, idx + 1}}
+func oparen(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_PAREN, []int{line, idx, idx + 1}}
 }
 
-func cparen(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_PAREN, []int{idx, idx + 1}}
+func cparen(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_PAREN, []int{line, idx, idx + 1}}
 }
 
-func or(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OR, []int{idx, idx + 1}}
+func or(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OR, []int{line, idx, idx + 1}}
 }
 
-func obracket(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACKET, []int{idx, idx + 1}}
+func obracket(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACKET, []int{line, idx, idx + 1}}
 }
 
-func cbracket(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACKET, []int{idx, idx + 1}}
+func cbracket(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACKET, []int{line, idx, idx + 1}}
 }
 
-func obrace(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACE, []int{idx, idx + 1}}
+func obrace(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_BRACE, []int{line, idx, idx + 1}}
 }
 
-func cbrace(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACE, []int{idx, idx + 1}}
+func cbrace(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_CLOSE_BRACE, []int{line, idx, idx + 1}}
 }
 
-func colon(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_COLON, []int{idx, idx + 1}}
+func colon(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_COLON, []int{line, idx, idx + 1}}
 }
 
-func comma(idx int) mdGrammarRuleToken {
-	return &mdGrammarRuleSpecialChar{RULE_TOKEN_COMMA, []int{idx, idx + 1}}
+func comma(line, idx int) mdGrammarRuleToken {
+	return &mdGrammarRuleSpecialChar{RULE_TOKEN_COMMA, []int{line, idx, idx + 1}}
 }
 
-func number(x int, from, to int) mdGrammarRuleToken {
-	return &mdGrammarRuleNumberLiteral{x, []int{from, to}}
+func number(x int, line, from, to int) mdGrammarRuleToken {
+	return &mdGrammarRuleNumberLiteral{x, []int{line, from, to}}
 }
 
-func char(x string, from, to int) mdGrammarRuleToken {
-	return &mdGrammarRuleCharLiteral{x, []int{from, to}}
+func char(x string, line, from, to int) mdGrammarRuleToken {
+	return &mdGrammarRuleCharLiteral{x, []int{line, from, to}}
 }
