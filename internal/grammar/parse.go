@@ -326,18 +326,51 @@ func setRuleDefinition(ruleMap map[string]MDGrammarRuleDef, def MDGrammarRule) e
 	return nil
 }
 
+type unexpectedTokenError struct {
+	got  mdGrammarRuleToken
+	want string
+}
+
+func (e *unexpectedTokenError) Error() string {
+	return fmt.Sprintf("unexpected token - want %s, got %v (at %v)", e.want, e.got.GetType(), e.got.GetSpan())
+}
+
+type unexpectedTokensError struct {
+	got  []mdGrammarRuleToken
+	want string
+}
+
+func (e *unexpectedTokensError) Error() string {
+	if len(e.got) == 0 {
+		return fmt.Sprintf("unexpected tokens - want %s", e.want)
+	}
+
+	gotStr := strings.Join(util.Map(e.got, func(t mdGrammarRuleToken) string { return fmt.Sprintf("%v", t) }), " ")
+	minToken := *util.MinBy(e.got, func(x, y mdGrammarRuleToken) int { return x.GetSpan()[0] - y.GetSpan()[0] })
+	maxToken := *util.MaxBy(e.got, func(x, y mdGrammarRuleToken) int { return x.GetSpan()[1] - y.GetSpan()[1] })
+	return fmt.Sprintf("unexpected tokens - want %s, got %v (at [%d:%d])", e.want, gotStr, minToken.GetSpan()[0], maxToken.GetSpan()[1])
+}
+
+type unexpectedEndOfInputError struct {
+	msg string
+}
+
+func (e *unexpectedEndOfInputError) Error() string {
+	return fmt.Sprintf("unexpected end of input - %s", e.msg)
+}
+
 // Where are numeric literals valid?
 // - Function rule invocation
 // - Pattern range indicator
 
 func parseRuleDefinition(i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int, error) {
 	if i+1 >= len(tokens)-1 {
-		return nil, i, fmt.Errorf("not enough tokens remaining to consume rule definition")
+		return nil, i, &unexpectedEndOfInputError{"not enough tokens remaining to consume rule definition"}
 	}
 
 	fst, snd := tokens[i], tokens[i+1]
 	if fst.GetType() != RULE_TOKEN_RULE_NAME {
-		return nil, i, fmt.Errorf("expected rule definition name, got %v", fst)
+		return nil, i, &unexpectedTokenError{fst, "rule definition name"}
 	}
 
 	ruleDefName := fst.(*mdGrammarRuleRuleName).Name
@@ -360,28 +393,28 @@ func parseRuleDefinition(i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int
 			return nil, i, fmt.Errorf("could not parse arguments for function rule definition %s: %w", ruleDefName, err)
 		}
 		if tokens[i].GetType() != RULE_TOKEN_COLON {
-			return nil, i, fmt.Errorf("could not parse function rule defintiion - expected :, got %v", tokens[i])
+			return nil, i, &unexpectedTokenError{tokens[i], "colon"}
 		}
 
 		rule, i, err = parseGrammarRule(i+1, tokens, 0)
 		if err != nil {
 			paramsStr := strings.Join(params, ", ")
-			return nil, i + 1, fmt.Errorf("could not parse rule defined by definition %s(%s): %w", ruleDefName, paramsStr, err)
+			return nil, i + 1, fmt.Errorf("could not parse rule defined by definition %s (%s): %w", ruleDefName, paramsStr, err)
 		}
 		return &mdFuncDefinition{ruleDefName, params, rule}, i, nil
 	} else {
 		// error
-		return nil, i + 1, fmt.Errorf("invalid token following rule definition name: %v", snd)
+		return nil, i + 1, &unexpectedTokenError{snd, "colon or parameter list"}
 	}
 }
 
 func parseFuncRuleDefinitionParams(i int, tokens []mdGrammarRuleToken) ([]string, int, error) {
 	if i+2 > len(tokens)-1 { // open paren, >= 1 arg, close paren
-		return nil, i, fmt.Errorf("not enough tokens to parse function rule definition params")
+		return nil, i, &unexpectedEndOfInputError{"not enough tokens to parse function rule definition params"}
 	}
 
 	if tokens[i].GetType() != RULE_TOKEN_OPEN_PAREN {
-		return nil, i, fmt.Errorf("unexpected token at beginning of function rule definition params - expected %v, got %v", RULE_TOKEN_OPEN_PAREN, tokens[i].GetType())
+		return nil, i, &unexpectedTokenError{tokens[i], "beginning of function rule definition params"}
 	}
 
 	params := []string{}
@@ -391,7 +424,7 @@ func parseFuncRuleDefinitionParams(i int, tokens []mdGrammarRuleToken) ([]string
 	for i+1 <= len(tokens)-1 && continueProcessing {
 		first, second := tokens[i], tokens[i+1]
 		if first.GetType() != RULE_TOKEN_TOKEN_NAME {
-			return nil, i, fmt.Errorf("unexpected token in function rule definition params - expected param, got %v", first)
+			return nil, i, &unexpectedTokenError{first, "function rule definition param"}
 		}
 
 		param := first.(*mdGrammarRuleTokenName).Name
@@ -401,15 +434,14 @@ func parseFuncRuleDefinitionParams(i int, tokens []mdGrammarRuleToken) ([]string
 		} else if second.GetType() == RULE_TOKEN_COMMA {
 			i += 2
 		} else {
-			return nil, i + 1, fmt.Errorf("unexpected token in function rule definition params - expected comma, got %v", second)
+			return nil, i + 1, &unexpectedTokenError{second, "comma after function rule definition param"}
 		}
 	}
 
 	// i always pointing to last valid parameter
 
 	if i+1 > len(tokens)-1 {
-		return nil, i, fmt.Errorf("failed to parse function rule definition params - expected end of list, got %v %v",
-			tokens[len(tokens)-2], tokens[len(tokens)-1])
+		return nil, i, &unexpectedEndOfInputError{"not enough tokens for function rule definition body"}
 	}
 
 	return params, i + 2, nil
@@ -471,11 +503,14 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			// i pointing to next token
 		case RULE_TOKEN_OPEN_BRACKET:
 			if i+2 > len(tokens)-1 {
-				return returnSingleChildOrParentRule(subrule), false, i, fmt.Errorf("expected rest of group ref, got EOF")
+				return returnSingleChildOrParentRule(subrule), false, i, &unexpectedEndOfInputError{"not enough tokens for rest of group reference"}
 			}
 			ruleToken, closeBracketToken := tokens[i+1], tokens[i+2]
-			if ruleToken.GetType() != RULE_TOKEN_RULE_NAME || closeBracketToken.GetType() != RULE_TOKEN_CLOSE_BRACKET {
-				return returnSingleChildOrParentRule(subrule), false, i, fmt.Errorf("expected rest of group ref, got %v %v", ruleToken, closeBracketToken)
+			if ruleToken.GetType() != RULE_TOKEN_RULE_NAME {
+				return returnSingleChildOrParentRule(subrule), false, i, &unexpectedTokenError{ruleToken, "group reference name"}
+			}
+			if closeBracketToken.GetType() != RULE_TOKEN_CLOSE_BRACKET {
+				return returnSingleChildOrParentRule(subrule), false, i, &unexpectedTokenError{closeBracketToken, "end of group reference"}
 			}
 			i += 3
 			ruleRef := ruleToken.(*mdGrammarRuleRuleName)
@@ -539,13 +574,13 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			// i pointing to next token after close paren
 		case RULE_TOKEN_CLOSE_PAREN:
 			if nestedLevel <= 0 {
-				return subrule, false, i, fmt.Errorf("unexpected token - got closed paren without matching open paren")
+				return subrule, false, i, fmt.Errorf("unexpected token - got closed paren without matching open paren (at %v)", t.GetSpan())
 			}
 			return returnSingleChildOrParentRule(subrule), false, i + 1, nil
 		case RULE_TOKEN_OR:
 			return returnSingleChildOrParentRule(subrule), true, i + 1, nil
 		default:
-			return nil, false, i, fmt.Errorf("unexpected token: %v", t)
+			return nil, false, i, fmt.Errorf("unexpected token - %v (at %v)", t.GetType(), t.GetSpan())
 		}
 
 		// i += 1
@@ -562,7 +597,7 @@ endOfRule:
 
 	parsedRule := returnSingleChildOrParentRule(subrule)
 	if nestedLevel > 0 {
-		return parsedRule, false, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses", nestedLevel)
+		return parsedRule, false, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses (at %v)", nestedLevel, tokens[i].GetSpan())
 	}
 	return parsedRule, false, i, nil
 }
@@ -604,12 +639,12 @@ func parseBuiltinFunctionCall(i int, tokens []mdGrammarRuleToken) (*mdFunctionCa
 	origi := i
 	if i+4 > len(tokens)-1 {
 		// Smallest invocation requires 4 tokens: name, open/close paren, and arg
-		return nil, origi, fmt.Errorf("not enough tokens to parse builtin function call")
+		return nil, origi, &unexpectedEndOfInputError{"not enough tokens to parse builtin function call"}
 	}
 	nameRule := tokens[i]
 
 	if nameRule.GetType() != RULE_TOKEN_TOKEN_NAME {
-		return nil, origi, fmt.Errorf("unexpected token beginning builtin function call - expected %v, got %v", RULE_TOKEN_TOKEN_NAME, nameRule.GetType())
+		return nil, origi, &unexpectedTokenError{nameRule, "builtin function name"}
 	}
 
 	var args []mdGrammarValue
@@ -626,11 +661,11 @@ func parseBuiltinFunctionCall(i int, tokens []mdGrammarRuleToken) (*mdFunctionCa
 
 func parseFunctionCallArgs(i int, tokens []mdGrammarRuleToken) ([]mdGrammarValue, int, error) {
 	if i+2 > len(tokens)-1 { // open paren, >= 1 arg, close paren
-		return nil, i, fmt.Errorf("not enough tokens to parse function call args")
+		return nil, i, &unexpectedEndOfInputError{"not enough tokens to parse function call args"}
 	}
 
 	if tokens[i].GetType() != RULE_TOKEN_OPEN_PAREN {
-		return nil, i, fmt.Errorf("unexpected token at beginning of function call args - expected %v, got %v", RULE_TOKEN_OPEN_PAREN, tokens[i].GetType())
+		return nil, i, &unexpectedTokenError{tokens[i], "beginning of function call args"}
 	}
 
 	origi := i
@@ -659,17 +694,20 @@ func parseFunctionCallArgs(i int, tokens []mdGrammarRuleToken) ([]mdGrammarValue
 
 func parseGrammarValue(i int, tokens []mdGrammarRuleToken) (mdGrammarValue, int, error) {
 	if i > len(tokens)-1 {
-		return nil, i, fmt.Errorf("not enough tokens to parse grammar value")
+		return nil, i, &unexpectedEndOfInputError{"not enough tokens to parse grammar value"}
 	}
 	next := tokens[i]
 	switch next.GetType() {
 	case RULE_TOKEN_OPEN_BRACKET:
 		if i+2 > len(tokens)-1 {
-			return nil, i, fmt.Errorf("not enough tokens to parse rest of group reference")
+			return nil, i, &unexpectedEndOfInputError{"not enough tokens to parse rest of group reference"}
 		}
 		groupRef, closeBracket := tokens[i+1], tokens[i+2]
-		if groupRef.GetType() != RULE_TOKEN_RULE_NAME || closeBracket.GetType() != RULE_TOKEN_CLOSE_BRACKET {
-			return nil, i, fmt.Errorf("invalid group reference: %v %v %v", next, groupRef, closeBracket)
+		if groupRef.GetType() != RULE_TOKEN_RULE_NAME {
+			return nil, i, &unexpectedTokenError{groupRef, "group reference name"}
+		}
+		if closeBracket.GetType() != RULE_TOKEN_CLOSE_BRACKET {
+			return nil, i, &unexpectedTokenError{groupRef, "group reference closing bracket"}
 		}
 		groupRefName := groupRef.(*mdGrammarRuleRuleName).Name
 		return &mdGroupRefValue{groupRefName}, i + 3, nil
@@ -683,7 +721,7 @@ func parseGrammarValue(i int, tokens []mdGrammarRuleToken) (mdGrammarValue, int,
 		// builtin function call
 		return parseBuiltinFunctionCall(i, tokens)
 	default:
-		return nil, i, fmt.Errorf("invalid token for grammar value: %v", next)
+		return nil, i, &unexpectedTokenError{next, "valid value token"}
 	}
 }
 
@@ -734,7 +772,7 @@ func tryParseTermModifiers(rule MDGrammarRule, i int, tokens []mdGrammarRuleToke
 // Parse repeat pattern indicator, e.g. {1,3}
 func parseCustomRepeat(rule MDGrammarRule, i int, tokens []mdGrammarRuleToken) (MDGrammarRule, int, error) {
 	if i+3 > len(tokens)-1 {
-		return rule, i, fmt.Errorf("unexpected EOF while attempting to parse custom repeat block")
+		return rule, i, &unexpectedEndOfInputError{"not enough tokens to parse custom repeat block"}
 	}
 
 	fromToken, commaToken, toToken, closeToken := tokens[i], tokens[i+1], tokens[i+2], tokens[i+3]
@@ -742,7 +780,7 @@ func parseCustomRepeat(rule MDGrammarRule, i int, tokens []mdGrammarRuleToken) (
 		commaToken.GetType() != RULE_TOKEN_COMMA ||
 		toToken.GetType() != RULE_TOKEN_NUMBER_LITERAL ||
 		closeToken.GetType() != RULE_TOKEN_CLOSE_BRACE {
-		return rule, i, fmt.Errorf("invalid custom repeat block")
+		return rule, i, &unexpectedTokensError{[]mdGrammarRuleToken{tokens[i-1], fromToken, commaToken, toToken, closeToken}, "custom repeat block (\"{n,m}\")"}
 	}
 
 	from := fromToken.(*mdGrammarRuleNumberLiteral).Value

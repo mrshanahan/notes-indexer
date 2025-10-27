@@ -7,3 +7,23 @@ func Map[T any, S any](xs []T, f func(T) S) []S {
 	}
 	return ys
 }
+
+func MinBy[T any](xs []T, f func(T, T) int) *T {
+	var min *T
+	for i, x := range xs {
+		if min == nil || f(x, *min) < 0 {
+			min = &xs[i]
+		}
+	}
+	return min
+}
+
+func MaxBy[T any](xs []T, f func(T, T) int) *T {
+	var max *T
+	for i, x := range xs {
+		if max == nil || f(x, *max) > 0 {
+			max = &xs[i]
+		}
+	}
+	return max
+}
