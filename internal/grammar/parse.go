@@ -18,6 +18,7 @@ const (
 	VALUE_FUNCTION_CALL
 	VALUE_CHAR_LITERAL
 	VALUE_NUMBER_LITERAL
+	VALUE_TOKEN_LITERAL
 )
 
 type mdGrammarValue interface {
@@ -59,6 +60,14 @@ type mdNumberLiteralValue struct {
 func (v *mdNumberLiteralValue) GetType() mdGrammarValueType { return VALUE_NUMBER_LITERAL }
 
 func (v *mdNumberLiteralValue) String() string { return fmt.Sprintf("%d", v.value) }
+
+type mdTokenLiteralValue struct {
+	name string
+}
+
+func (v *mdTokenLiteralValue) GetType() mdGrammarValueType { return VALUE_TOKEN_LITERAL }
+
+func (v *mdTokenLiteralValue) String() string { return fmt.Sprintf("%s", v.name) }
 
 /*
  * Grammar rule definitions
@@ -279,6 +288,78 @@ func (r *mdIndeterminateRule) String() string {
 	}
 }
 
+/*
+ * Error definitions
+ */
+
+func formatFullSpan(span []int) string {
+	return fmt.Sprintf("%d:%d-%d", span[0]+1, span[1]+1, span[2]+1)
+}
+
+func formatStartSpan(span []int) string {
+	return fmt.Sprintf("%d:%d", span[0]+1, span[1]+1)
+}
+
+func formatEndSpan(span []int) string {
+	return fmt.Sprintf("%d:%d", span[0]+1, span[2]+1)
+}
+
+func formatMultiSpan(from, to []int) string {
+	if from[0] != to[0] {
+		return fmt.Sprintf("%s-%s", formatStartSpan(from), formatEndSpan(to))
+	}
+	return formatFullSpan([]int{from[0], from[1], to[2]})
+}
+
+type unexpectedTokenError struct {
+	got  mdGrammarRuleToken
+	want string
+}
+
+func (e *unexpectedTokenError) Error() string {
+	return fmt.Sprintf("unexpected token - want %s, got %v (%s)", e.want, e.got.GetType(), formatFullSpan(e.got.GetSpan()))
+}
+
+type unexpectedTokensError struct {
+	got  []mdGrammarRuleToken
+	want string
+}
+
+func (e *unexpectedTokensError) Error() string {
+	if len(e.got) == 0 {
+		return fmt.Sprintf("unexpected tokens - want %s", e.want)
+	}
+
+	gotStr := strings.Join(util.Map(e.got, func(t mdGrammarRuleToken) string { return fmt.Sprintf("%v", t) }), " ")
+	minToken := *util.MinBy(e.got, func(x, y mdGrammarRuleToken) int {
+		xspan, yspan := x.GetSpan(), y.GetSpan()
+		if xspan[0] != yspan[0] {
+			return xspan[0] - yspan[0]
+		}
+		return xspan[1] - yspan[1]
+	})
+	maxToken := *util.MaxBy(e.got, func(x, y mdGrammarRuleToken) int {
+		xspan, yspan := x.GetSpan(), y.GetSpan()
+		if xspan[0] != yspan[0] {
+			return xspan[0] - yspan[0]
+		}
+		return xspan[2] - yspan[2]
+	})
+	return fmt.Sprintf("unexpected tokens - want %s, got %v (%s)", e.want, gotStr, formatMultiSpan(minToken.GetSpan(), maxToken.GetSpan()))
+}
+
+type unexpectedEndOfInputError struct {
+	msg string
+}
+
+func (e *unexpectedEndOfInputError) Error() string {
+	return fmt.Sprintf("unexpected end of input - %s", e.msg)
+}
+
+/*
+ * Functions
+ */
+
 func ParseGrammarRules(rules string) (map[string]MDGrammarRuleDef, error) {
 	var err error
 	tokens, err := tokenize(rules)
@@ -324,39 +405,6 @@ func setRuleDefinition(ruleMap map[string]MDGrammarRuleDef, def MDGrammarRule) e
 	}
 
 	return nil
-}
-
-type unexpectedTokenError struct {
-	got  mdGrammarRuleToken
-	want string
-}
-
-func (e *unexpectedTokenError) Error() string {
-	return fmt.Sprintf("unexpected token - want %s, got %v (at %v)", e.want, e.got.GetType(), e.got.GetSpan())
-}
-
-type unexpectedTokensError struct {
-	got  []mdGrammarRuleToken
-	want string
-}
-
-func (e *unexpectedTokensError) Error() string {
-	if len(e.got) == 0 {
-		return fmt.Sprintf("unexpected tokens - want %s", e.want)
-	}
-
-	gotStr := strings.Join(util.Map(e.got, func(t mdGrammarRuleToken) string { return fmt.Sprintf("%v", t) }), " ")
-	minToken := *util.MinBy(e.got, func(x, y mdGrammarRuleToken) int { return x.GetSpan()[0] - y.GetSpan()[0] })
-	maxToken := *util.MaxBy(e.got, func(x, y mdGrammarRuleToken) int { return x.GetSpan()[1] - y.GetSpan()[1] })
-	return fmt.Sprintf("unexpected tokens - want %s, got %v (at [%d:%d])", e.want, gotStr, minToken.GetSpan()[0], maxToken.GetSpan()[1])
-}
-
-type unexpectedEndOfInputError struct {
-	msg string
-}
-
-func (e *unexpectedEndOfInputError) Error() string {
-	return fmt.Sprintf("unexpected end of input - %s", e.msg)
 }
 
 // Where are numeric literals valid?
@@ -447,6 +495,14 @@ func parseFuncRuleDefinitionParams(i int, tokens []mdGrammarRuleToken) ([]string
 	return params, i + 2, nil
 }
 
+func tryParseFuncRuleDefinition(i int, tokens []mdGrammarRuleToken) bool {
+	_, i, err := parseFuncRuleDefinitionParams(i, tokens)
+	if err != nil {
+		return false
+	}
+	return i+1 < len(tokens) && tokens[i+1].GetType() == RULE_TOKEN_COLON
+}
+
 func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGrammarRule, int, error) {
 	rule, continueProcessing, i, err := parseGrammarSubRule(i, tokens, nestedLevel)
 	if err != nil || i > len(tokens)-1 {
@@ -518,7 +574,10 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			// i pointing to next token
 		case RULE_TOKEN_RULE_NAME:
 			ref := t.(*mdGrammarRuleRuleName)
-			if i+1 <= len(tokens)-1 && tokens[i+1].GetType() == RULE_TOKEN_OPEN_PAREN {
+			if i+1 <= len(tokens)-1 && tryParseFuncRuleDefinition(i+1, tokens) {
+				// func rule definition start
+				goto endOfRule
+			} else if i+1 <= len(tokens)-1 && tokens[i+1].GetType() == RULE_TOKEN_OPEN_PAREN {
 				oldi := i + 1
 				var funcRefRule *mdFuncRefRule
 				funcRefRule, i = tryParseFuncRef(i, tokens)
@@ -552,10 +611,12 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 				// - resolved just func ref: pointing to token after )
 				// - resolved func ref & subgroup: pointing to token after ) in both cases (enforced)
 				// - neither: pointing to (
-			} else if i+1 <= len(tokens)-1 && tokens[i+1].GetType() == RULE_TOKEN_COLON {
-				// end of rule - check exit conditions & return total rule
-				goto endOfRule
 			} else {
+				if i+1 <= len(tokens)-1 && tokens[i+1].GetType() == RULE_TOKEN_COLON {
+					// end of rule - check exit conditions & return total rule
+					goto endOfRule
+				}
+
 				rule = &mdRefRule{ref.Name}
 				i += 1
 			}
@@ -574,13 +635,13 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			// i pointing to next token after close paren
 		case RULE_TOKEN_CLOSE_PAREN:
 			if nestedLevel <= 0 {
-				return subrule, false, i, fmt.Errorf("unexpected token - got closed paren without matching open paren (at %v)", t.GetSpan())
+				return subrule, false, i, fmt.Errorf("unexpected token - got closed paren without matching open paren (%s)", formatFullSpan(t.GetSpan()))
 			}
 			return returnSingleChildOrParentRule(subrule), false, i + 1, nil
 		case RULE_TOKEN_OR:
 			return returnSingleChildOrParentRule(subrule), true, i + 1, nil
 		default:
-			return nil, false, i, fmt.Errorf("unexpected token - %v (at %v)", t.GetType(), t.GetSpan())
+			return nil, false, i, fmt.Errorf("unexpected token - %v (%s)", t, formatFullSpan(t.GetSpan()))
 		}
 
 		// i += 1
@@ -597,7 +658,7 @@ endOfRule:
 
 	parsedRule := returnSingleChildOrParentRule(subrule)
 	if nestedLevel > 0 {
-		return parsedRule, false, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses (at %v)", nestedLevel, tokens[i].GetSpan())
+		return parsedRule, false, i, fmt.Errorf("unexpected end of rules - missing %d closing parentheses (%s)", nestedLevel, formatFullSpan(tokens[i].GetSpan()))
 	}
 	return parsedRule, false, i, nil
 }
@@ -718,8 +779,12 @@ func parseGrammarValue(i int, tokens []mdGrammarRuleToken) (mdGrammarValue, int,
 		num := next.(*mdGrammarRuleNumberLiteral)
 		return &mdNumberLiteralValue{num.Value}, i + 1, nil
 	case RULE_TOKEN_TOKEN_NAME:
-		// builtin function call
-		return parseBuiltinFunctionCall(i, tokens)
+		// builtin function call OR just token
+		if i+1 <= len(tokens)-1 && tokens[i+1].GetType() == RULE_TOKEN_OPEN_PAREN {
+			return parseBuiltinFunctionCall(i, tokens)
+		}
+		tok := next.(*mdGrammarRuleTokenName)
+		return &mdTokenLiteralValue{tok.Name}, i + 1, nil
 	default:
 		return nil, i, &unexpectedTokenError{next, "valid value token"}
 	}

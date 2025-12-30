@@ -41,7 +41,7 @@ func (t *mdGrammarRuleTokenName) GetType() mdGrammarRuleTokenType { return RULE_
 
 func (t *mdGrammarRuleTokenName) GetSpan() []int { return t.Span }
 
-func (t *mdGrammarRuleTokenName) String() string { return fmt.Sprintf("TOKEN(%s)%v", t.Name, t.Span) }
+func (t *mdGrammarRuleTokenName) String() string { return t.Name }
 
 type mdGrammarRuleRuleName struct {
 	Name string
@@ -52,7 +52,7 @@ func (t *mdGrammarRuleRuleName) GetType() mdGrammarRuleTokenType { return RULE_T
 
 func (t *mdGrammarRuleRuleName) GetSpan() []int { return t.Span }
 
-func (t *mdGrammarRuleRuleName) String() string { return fmt.Sprintf("RULE(%s)%v", t.Name, t.Span) }
+func (t *mdGrammarRuleRuleName) String() string { return t.Name }
 
 type mdGrammarRuleSpecialChar struct {
 	Type mdGrammarRuleTokenType
@@ -64,36 +64,34 @@ func (t *mdGrammarRuleSpecialChar) GetType() mdGrammarRuleTokenType { return t.T
 func (t *mdGrammarRuleSpecialChar) GetSpan() []int { return t.Span }
 
 func (t *mdGrammarRuleSpecialChar) String() string {
-	var baseStr string
 	switch t.Type {
 	case RULE_TOKEN_OPEN_PAREN:
-		baseStr = "("
+		return "("
 	case RULE_TOKEN_CLOSE_PAREN:
-		baseStr = ")"
+		return ")"
 	case RULE_TOKEN_OPEN_BRACE:
-		baseStr = "{"
+		return "{"
 	case RULE_TOKEN_CLOSE_BRACE:
-		baseStr = "}"
+		return "}"
 	case RULE_TOKEN_OPEN_BRACKET:
-		baseStr = "<"
+		return "<"
 	case RULE_TOKEN_CLOSE_BRACKET:
-		baseStr = ">"
+		return ">"
 	case RULE_TOKEN_COLON:
-		baseStr = ":"
+		return ":"
 	case RULE_TOKEN_COMMA:
-		baseStr = ","
+		return ","
 	case RULE_TOKEN_ZEROPLUS:
-		baseStr = "*"
+		return "*"
 	case RULE_TOKEN_ONEPLUS:
-		baseStr = "+"
+		return "+"
 	case RULE_TOKEN_ATMOSTONE:
-		baseStr = "?"
+		return "?"
 	case RULE_TOKEN_OR:
-		baseStr = "|"
+		return "|"
 	default:
-		baseStr = ""
+		return ""
 	}
-	return fmt.Sprintf("%s%v", baseStr, t.Span)
 }
 
 type mdGrammarRuleNumberLiteral struct {
@@ -108,7 +106,7 @@ func (t *mdGrammarRuleNumberLiteral) GetType() mdGrammarRuleTokenType {
 func (t *mdGrammarRuleNumberLiteral) GetSpan() []int { return t.Span }
 
 func (t *mdGrammarRuleNumberLiteral) String() string {
-	return fmt.Sprintf("NUMBER(%d)%v", t.Value, t.Span)
+	return fmt.Sprintf("%d", t.Value)
 }
 
 type mdGrammarRuleCharLiteral struct {
@@ -122,7 +120,7 @@ func (t *mdGrammarRuleCharLiteral) GetType() mdGrammarRuleTokenType {
 
 func (t *mdGrammarRuleCharLiteral) GetSpan() []int { return t.Span }
 
-func (t *mdGrammarRuleCharLiteral) String() string { return fmt.Sprintf("CHAR(%s)%v", t.Value, t.Span) }
+func (t *mdGrammarRuleCharLiteral) String() string { return t.Value }
 
 var (
 	specialChars       string         = "[()+*|?<>:,{}]"
@@ -143,43 +141,48 @@ func span(line, idx, relfrom, relto int) []int {
 func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 	tokens := []mdGrammarRuleToken{}
 	cur := rule
-	idx := 0
-	line := 0
+	idx, line, lineIdx := 0, 0, 0
 	for cur != "" {
 		if loc := newlinePatt.FindStringIndex(cur); loc != nil {
 			line += 1
 			cur = cur[loc[1]:]
 			idx += loc[1]
+			lineIdx = 0
 		} else if loc := wsPatt.FindStringIndex(cur); loc != nil {
 			cur = cur[loc[1]:]
 			idx += loc[1]
+			lineIdx += loc[1]
 		} else if loc := numericLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
 			valueStr := cur[loc[0]:loc[1]]
 			value, err := strconv.ParseUint(valueStr, 10, 32)
 			if err != nil {
 				return tokens, fmt.Errorf("failed to parse numeric literal: %s (%w)", valueStr, err)
 			}
-			tokens = append(tokens, &mdGrammarRuleNumberLiteral{int(value), span(line, idx, loc[0], loc[1])})
+			tokens = append(tokens, &mdGrammarRuleNumberLiteral{int(value), span(line, lineIdx, loc[0], loc[1])})
 			cur = cur[loc[1]:]
 			idx += loc[1]
+			lineIdx += loc[1]
 		} else if loc := tokenPatt.FindStringSubmatchIndex(cur); loc != nil {
 			name := cur[loc[2]:loc[3]]
-			tokens = append(tokens, &mdGrammarRuleTokenName{name, span(line, idx, loc[2], loc[3])})
+			tokens = append(tokens, &mdGrammarRuleTokenName{name, span(line, lineIdx, loc[2], loc[3])})
 			cur = cur[loc[3]:]
 			idx += loc[3]
+			lineIdx += loc[3]
 		} else if loc := rulePatt.FindStringSubmatchIndex(cur); loc != nil {
 			name := cur[loc[2]:loc[3]]
-			tokens = append(tokens, &mdGrammarRuleRuleName{name, span(line, idx, loc[2], loc[3])})
+			tokens = append(tokens, &mdGrammarRuleRuleName{name, span(line, lineIdx, loc[2], loc[3])})
 			cur = cur[loc[3]:]
 			idx += loc[3]
+			lineIdx += loc[3]
 		} else if loc := charLiteralPatt.FindStringSubmatchIndex(cur); loc != nil {
 			chr := cur[loc[2]:loc[3]]
-			tokens = append(tokens, &mdGrammarRuleCharLiteral{chr, span(line, idx, loc[0], loc[1])})
+			tokens = append(tokens, &mdGrammarRuleCharLiteral{chr, span(line, lineIdx, loc[0], loc[1])})
 			cur = cur[loc[1]:]
 			idx += loc[1]
+			lineIdx += loc[1]
 		} else if specialCharPatt.MatchString(cur) {
 			var charToken mdGrammarRuleToken
-			spn := span(line, idx, 0, 1)
+			spn := span(line, lineIdx, 0, 1)
 			switch cur[0] {
 			case '(':
 				charToken = &mdGrammarRuleSpecialChar{RULE_TOKEN_OPEN_PAREN, spn}
@@ -211,9 +214,11 @@ func tokenize(rule string) ([]mdGrammarRuleToken, error) {
 			tokens = append(tokens, charToken)
 			cur = cur[1:]
 			idx += 1
+			lineIdx += 1
 		} else if loc := commentPatt.FindStringIndex(cur); loc != nil {
 			cur = cur[loc[1]:]
 			idx += loc[1]
+			lineIdx += loc[1]
 		} else {
 			return tokens, fmt.Errorf("could not process rest of rule string: %s", cur)
 		}
