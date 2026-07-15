@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -243,6 +244,7 @@ func TestParseGrammarRule_FullGrammar(t *testing.T) {
 	}
 
 	rule, err := ParseGrammarRules(input)
+	fmt.Printf("%v\n", rule)
 	if err != nil {
 		t.Errorf("error from parsing: %v", err)
 	} else {
