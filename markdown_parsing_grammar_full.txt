@@ -1,3 +1,25 @@
+__TOKENS:
+    nl_token
+    inline_bold_start_token
+    inline_bold_mid_token
+    inline_bold_end_token
+    inline_italics_start_token
+    inline_italics_mid_token
+    inline_italics_end_token
+    inline_underline_start_token
+    inline_underline_mid_token
+    inline_underline_end_token
+    inline_code_start_token
+    inline_code_mid_token
+    inline_code_end_token
+    inline_strikethrough_start_token
+    inline_strikethrough_mid_token
+    inline_strikethrough_end_token
+    unordered_list_token
+    ordered_list_token
+    ws_token
+    text_token
+
 DOC:
     ELEMENT (nl_token nl_token+ ELEMENT)*
 
@@ -9,19 +31,19 @@ P:
     FORMAT_TEXT ('\'? nl_token FORMAT_TEXT)*
 
 FORMAT_TEXT_BOLD:
-    (inline_bold_token_mid | inline_bold_token_start) FORMAT_TEXT (inline_bold_token_mid | inline_bold_token_end)
+    (inline_bold_mid_token | inline_bold_start_token) FORMAT_TEXT (inline_bold_mid_token | inline_bold_end_token)
 
 FORMAT_TEXT_ITALICS:
-    (inline_italics_token_mid | inline_italics_token_start) FORMAT_TEXT (inline_italics_token_mid | inline_italics_token_end)
+    (inline_italics_mid_token | inline_italics_start_token) FORMAT_TEXT (inline_italics_mid_token | inline_italics_end_token)
 
 FORMAT_TEXT_UNDERLINE:
-    (inline_underline_token_mid | inline_underline_token_start) FORMAT_TEXT (inline_underline_token_mid | inline_underline_token_end)
+    (inline_underline_mid_token | inline_underline_start_token) FORMAT_TEXT (inline_underline_mid_token | inline_underline_end_token)
 
 FORMAT_TEXT_STRIKETHROUGH:
-    (inline_strikethrough_token_mid | inline_strikethrough_token_start) FORMAT_TEXT (inline_strikethrough_token_mid | inline_strikethrough_token_end)
+    (inline_strikethrough_mid_token | inline_strikethrough_start_token) FORMAT_TEXT (inline_strikethrough_mid_token | inline_strikethrough_end_token)
 
 FORMAT_TEXT_CODE:
-    (inline_code_token_mid | inline_code_token_start) FORMAT_TEXT (inline_code_token_mid | inline_code_token_end)
+    (inline_code_mid_token | inline_code_start_token) FORMAT_TEXT (inline_code_mid_token | inline_code_end_token)
 
 FORMAT_TEXT:
     # NB: The last two rules capture scenarios where an inline format token is provided but
@@ -29,24 +51,24 @@ FORMAT_TEXT:
     # E.g.: this is *not properly formatted_
 
     FORMAT_TEXT_BOLD
-    | (inline_bold_token_mid | inline_bold_token_start) FORMAT_TEXT
-    | FORMAT_TEXT (inline_bold_token_mid | inline_bold_token_end)
+    | (inline_bold_mid_token | inline_bold_start_token) FORMAT_TEXT
+    | FORMAT_TEXT (inline_bold_mid_token | inline_bold_end_token)
 
     | FORMAT_TEXT_ITALICS
-    | (inline_italics_token_mid | inline_italics_token_start) FORMAT_TEXT
-    | FORMAT_TEXT (inline_italics_token_mid | inline_italics_token_end)
+    | (inline_italics_mid_token | inline_italics_start_token) FORMAT_TEXT
+    | FORMAT_TEXT (inline_italics_mid_token | inline_italics_end_token)
 
     | FORMAT_TEXT_UNDERLINE
-    | (inline_underline_token_mid | inline_underline_token_start) FORMAT_TEXT
-    | FORMAT_TEXT (inline_underline_token_mid | inline_underline_token_end)
+    | (inline_underline_mid_token | inline_underline_start_token) FORMAT_TEXT
+    | FORMAT_TEXT (inline_underline_mid_token | inline_underline_end_token)
 
     | FORMAT_TEXT_STRIKETHROUGH
-    | (inline_strikethrough_token_mid | inline_strikethrough_token_start) FORMAT_TEXT
-    | FORMAT_TEXT (inline_strikethrough_token_mid | inline_strikethrough_token_end)
+    | (inline_strikethrough_mid_token | inline_strikethrough_start_token) FORMAT_TEXT
+    | FORMAT_TEXT (inline_strikethrough_mid_token | inline_strikethrough_end_token)
 
     | FORMAT_TEXT_CODE
-    | (inline_code_token_mid | inline_code_token_start) FORMAT_TEXT
-    | FORMAT_TEXT (inline_code_token_mid | inline_code_token_end)
+    | (inline_code_mid_token | inline_code_start_token) FORMAT_TEXT
+    | FORMAT_TEXT (inline_code_mid_token | inline_code_end_token)
 
     | text_token
 
@@ -54,7 +76,7 @@ LIST_ITEM_START:
     unordered_list_token | ordered_list_token
 
 ROOT_LIST:
-    (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (ROOT_LIST | SUB_LIST(1, repeat(ws, plus(len(<START>), 1)))))?
+    (<START>:LIST_ITEM_START) ws_token FORMAT_TEXT (nl_token (ROOT_LIST | SUB_LIST(1, repeat(ws_token, plus(len(<START>), 1)))))?
 
 SUB_LIST(n, prefix):
-    prefix (<INDENT>:ws{0,3}) (<START>:LIST_ITEM_START) ws FORMAT_TEXT (nl_token (SUB_LIST(n, prefix) | SUB_LIST(plus(n, 1), repeat(ws, plus(prefix, len(<INDENT>), len(<START>))))))?
+    prefix (<INDENT>:ws_token{0,3}) (<START>:LIST_ITEM_START) ws_token FORMAT_TEXT (nl_token (SUB_LIST(n, prefix) | SUB_LIST(plus(n, 1), repeat(ws_token, plus(prefix, len(<INDENT>), len(<START>))))))?
