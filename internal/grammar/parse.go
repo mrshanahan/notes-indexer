@@ -136,140 +136,140 @@ type MDGrammar struct {
 }
 
 type MDTokenRule struct {
-	tokenType string
+	TokenType string
 }
 
 func (r *MDTokenRule) GetType() MDGrammarRuleType { return RULE_TOKEN }
 
-func (r *MDTokenRule) String() string { return fmt.Sprintf("TOKEN(%v)", r.tokenType) }
+func (r *MDTokenRule) String() string { return fmt.Sprintf("TOKEN(%v)", r.TokenType) }
 
 type MDRefRule struct {
-	name string
+	Name string
 }
 
 func (r *MDRefRule) GetType() MDGrammarRuleType { return RULE_REF }
 
-func (r *MDRefRule) String() string { return fmt.Sprintf("RULE(%v)", r.name) }
+func (r *MDRefRule) String() string { return fmt.Sprintf("RULE(%v)", r.Name) }
 
 type MDFuncRefRule struct {
-	name string
-	args []MDGrammarValue
+	Name string
+	Args []MDGrammarValue
 }
 
 func (r *MDFuncRefRule) GetType() MDGrammarRuleType { return RULE_FUNC_REF }
 
 func (r *MDFuncRefRule) String() string {
-	paramStrs := util.Map(r.args, func(p MDGrammarValue) string { return fmt.Sprintf("%v", p) })
-	return fmt.Sprintf("%s(%s)", r.name, strings.Join(paramStrs, ", "))
+	paramStrs := util.Map(r.Args, func(p MDGrammarValue) string { return fmt.Sprintf("%v", p) })
+	return fmt.Sprintf("%s(%s)", r.Name, strings.Join(paramStrs, ", "))
 }
 
 type MDAtMostOneRule struct {
-	term MDGrammarRule
+	Term MDGrammarRule
 }
 
 func (r *MDAtMostOneRule) GetType() MDGrammarRuleType { return RULE_ATMOSTONE }
 
-func (r *MDAtMostOneRule) String() string { return fmt.Sprintf("(%v)?", r.term) }
+func (r *MDAtMostOneRule) String() string { return fmt.Sprintf("(%v)?", r.Term) }
 
 type MDUnionRule struct {
-	terms []MDGrammarRule
+	Terms []MDGrammarRule
 }
 
 func (r *MDUnionRule) GetType() MDGrammarRuleType { return RULE_UNION }
 
 func (r *MDUnionRule) String() string {
-	strTerms := util.Map(r.terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
+	strTerms := util.Map(r.Terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
 	return fmt.Sprintf("(%s)", strings.Join(strTerms, " | "))
 }
 
 type MDProductRule struct {
-	terms []MDGrammarRule
+	Terms []MDGrammarRule
 }
 
 func (r *MDProductRule) GetType() MDGrammarRuleType { return RULE_PRODUCT }
 
 func (r *MDProductRule) String() string {
-	strTerms := util.Map(r.terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
+	strTerms := util.Map(r.Terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
 	return fmt.Sprintf("PROD(%s)", strings.Join(strTerms, " "))
 }
 
 type MDZeroPlusRule struct {
-	term MDGrammarRule
+	Term MDGrammarRule
 }
 
 func (r *MDZeroPlusRule) GetType() MDGrammarRuleType { return RULE_ZEROPLUS }
 
 func (r *MDZeroPlusRule) String() string {
-	return fmt.Sprintf("(%v)*", r.term)
+	return fmt.Sprintf("(%v)*", r.Term)
 }
 
 type MDOnePlusRule struct {
-	term MDGrammarRule
+	Term MDGrammarRule
 }
 
 func (r *MDOnePlusRule) GetType() MDGrammarRuleType { return RULE_ONEPLUS }
 
 func (r *MDOnePlusRule) String() string {
-	return fmt.Sprintf("(%v)+", r.term)
+	return fmt.Sprintf("(%v)+", r.Term)
 }
 
 type MDCustomRepeatRule struct {
-	term MDGrammarRule
-	from int
-	to   int
+	Term MDGrammarRule
+	From int
+	To   int
 }
 
 func (r *MDCustomRepeatRule) GetType() MDGrammarRuleType { return RULE_CUSTOMREPEAT }
 
 func (r *MDCustomRepeatRule) String() string {
-	return fmt.Sprintf("(%v){%d,%d}", r.term, r.from, r.to)
+	return fmt.Sprintf("(%v){%d,%d}", r.Term, r.From, r.To)
 }
 
 type MDLiteralRule struct {
-	value string
+	Value string
 }
 
 func (r *MDLiteralRule) GetType() MDGrammarRuleType { return RULE_LITERAL }
 
-func (r *MDLiteralRule) String() string { return fmt.Sprintf("'%s'", r.value) }
+func (r *MDLiteralRule) String() string { return fmt.Sprintf("'%s'", r.Value) }
 
 type MDDefinition struct {
-	name   string
-	rule   MDGrammarRule
-	isRoot bool
+	Name   string
+	Rule   MDGrammarRule
+	IsRoot bool
 }
 
 func (r *MDDefinition) GetType() MDGrammarRuleType { return RULE_DEFINITION }
 
-func (r *MDDefinition) String() string { return fmt.Sprintf("DEFN(%s): %v", r.name, r.rule) }
+func (r *MDDefinition) String() string { return fmt.Sprintf("DEFN(%s): %v", r.Name, r.Rule) }
 
 type MDGroupReferenceRule struct {
-	name string
+	Name string
 }
 
 func (r *MDGroupReferenceRule) GetType() MDGrammarRuleType { return RULE_GROUP_REFERENCE }
 
-func (r *MDGroupReferenceRule) String() string { return fmt.Sprintf("<%s>)", r.name) }
+func (r *MDGroupReferenceRule) String() string { return fmt.Sprintf("<%s>)", r.Name) }
 
 type MDGroupDefinitionRule struct {
-	name string
-	rule MDGrammarRule
+	Name string
+	Rule MDGrammarRule
 }
 
 func (r *MDGroupDefinitionRule) GetType() MDGrammarRuleType { return RULE_GROUP_DEFINITION }
 
-func (r *MDGroupDefinitionRule) String() string { return fmt.Sprintf("(<%s>:%v)", r.name, r.rule) }
+func (r *MDGroupDefinitionRule) String() string { return fmt.Sprintf("(<%s>:%v)", r.Name, r.Rule) }
 
 type MDFuncDefinition struct {
-	name   string
-	params []string
-	rule   MDGrammarRule
+	Name   string
+	Params []string
+	Rule   MDGrammarRule
 }
 
 func (r *MDFuncDefinition) GetType() MDGrammarRuleType { return RULE_FUNC_DEFINITION }
 
 func (r *MDFuncDefinition) String() string {
-	return fmt.Sprintf("FUNC_DEFN(%s %s): %v", r.name, strings.Join(r.params, ", "), r.rule)
+	return fmt.Sprintf("FUNC_DEFN(%s %s): %v", r.Name, strings.Join(r.Params, ", "), r.Rule)
 }
 
 type MDIndeterminateRuleType int
@@ -279,16 +279,16 @@ const (
 )
 
 type MDIndeterminateRule struct {
-	typ   MDIndeterminateRuleType
-	rules []MDGrammarRule
+	Typ   MDIndeterminateRuleType
+	Rules []MDGrammarRule
 }
 
 func (r *MDIndeterminateRule) GetType() MDGrammarRuleType { return RULE_INDETERMINATE }
 
 func (r *MDIndeterminateRule) String() string {
-	switch r.typ {
+	switch r.Typ {
 	case INDETERMINATE_FUNC_REF_OR_SUBGROUP:
-		rulesStrs := util.Map(r.rules, func(r MDGrammarRule) string { return fmt.Sprintf("%v", r) })
+		rulesStrs := util.Map(r.Rules, func(r MDGrammarRule) string { return fmt.Sprintf("%v", r) })
 		return fmt.Sprintf("INDETERMINATE[FUNC_REF_OR_SUBGROUP](%s)", strings.Join(rulesStrs, ", "))
 	default:
 		return ""
@@ -411,16 +411,16 @@ func ParseGrammarRules(rules string) (map[string]MDGrammarRuleDef, error) {
 func setRuleDefinition(ruleMap map[string]MDGrammarRuleDef, def MDGrammarRule) error {
 	if def.GetType() == RULE_DEFINITION {
 		ruleDef := def.(*MDDefinition)
-		ruleMap[ruleDef.name] = MDGrammarRuleDef{
+		ruleMap[ruleDef.Name] = MDGrammarRuleDef{
 			[]string{},
-			ruleDef.rule,
-			ruleDef.isRoot,
+			ruleDef.Rule,
+			ruleDef.IsRoot,
 		}
 	} else if def.GetType() == RULE_FUNC_DEFINITION {
 		funcRuleDef := def.(*MDFuncDefinition)
-		ruleMap[funcRuleDef.name] = MDGrammarRuleDef{
-			funcRuleDef.params,
-			funcRuleDef.rule,
+		ruleMap[funcRuleDef.Name] = MDGrammarRuleDef{
+			funcRuleDef.Params,
+			funcRuleDef.Rule,
 			false,
 		}
 	} else {
@@ -560,7 +560,7 @@ func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGr
 				// fmt.Printf("error parseGrammarRule: i=%d, err=%v\n", i, err)
 				return nil, i, err
 			}
-			unionsubrule.terms = append(unionsubrule.terms, rule)
+			unionsubrule.Terms = append(unionsubrule.Terms, rule)
 		}
 		rule = unionsubrule
 	}
@@ -631,7 +631,7 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 				var funcRefRule *MDFuncRefRule
 				funcRefRule, i = tryParseFuncRef(i, tokens)
 				if funcRefRule != nil {
-					if len(funcRefRule.args) == 1 {
+					if len(funcRefRule.Args) == 1 {
 						// if a function parameters list of 1, could also be a single-item subgroup.
 						// E.g.: FUNC(arg1) vs. RULE (token)
 						subgroupRule, i2, err := parseGrammarRule(oldi+1, tokens, nestedLevel+1)
@@ -709,7 +709,7 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			return nil, false, i, err
 		}
 
-		subrule.terms = append(subrule.terms, modRule)
+		subrule.Terms = append(subrule.Terms, modRule)
 	}
 
 endOfRule:
@@ -726,8 +726,8 @@ endOfRule:
 // TODO: Standarize where i is pointing to on exit - final token, or next token?
 
 func returnSingleChildOrParentRule(rule *MDProductRule) MDGrammarRule {
-	if len(rule.terms) == 1 {
-		return rule.terms[0]
+	if len(rule.Terms) == 1 {
+		return rule.Terms[0]
 	}
 	return rule
 }
