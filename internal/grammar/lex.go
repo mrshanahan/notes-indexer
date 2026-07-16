@@ -52,7 +52,9 @@ func (t *mdGrammarRuleRuleName) GetType() mdGrammarRuleTokenType { return RULE_T
 
 func (t *mdGrammarRuleRuleName) GetSpan() []int { return t.Span }
 
-func (t *mdGrammarRuleRuleName) String() string { return fmt.Sprintf("%s%v", t.Name, t.Span) }
+func (t *mdGrammarRuleRuleName) String() string {
+	return fmt.Sprintf("%s%v", t.Name, t.Span)
+}
 
 type mdGrammarRuleSpecialChar struct {
 	Type mdGrammarRuleTokenType
