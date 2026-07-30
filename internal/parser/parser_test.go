@@ -15,33 +15,6 @@ type mdTestToken struct {
 func (t mdTestToken) GetGrammarName() string { return t.name }
 
 func TestParse(t *testing.T) {
-	// defaultRules := map[string]grammar.MDGrammarRuleDef{
-	// 	"FOO": {
-	// 		Params: []string{},
-	// 		Rule: &grammar.MDProductRule{
-	// 			Terms: []grammar.MDGrammarRule{
-	// 				&grammar.MDTokenRule{TokenType: "bloop_token"},
-	// 				&grammar.MDOnePlusRule{
-	// 					Term: &grammar.MDRefRule{Name: "BAR"},
-	// 				},
-	// 			},
-	// 		},
-	// 		IsRoot: true,
-	// 	},
-	// 	"BAR": {
-	// 		Params: []string{},
-	// 		Rule: &grammar.MDUnionRule{
-	// 			Terms: []grammar.MDGrammarRule{
-	// 				&grammar.MDTokenRule{TokenType: "glorp_token"},
-	// 				&grammar.MDAtMostOneRule{
-	// 					Term: &grammar.MDTokenRule{TokenType: "plorp_token"},
-	// 				},
-	// 			},
-	// 		},
-	// 		IsRoot: false,
-	// 	},
-	// }
-
 	tests := []struct {
 		name           string
 		rules          map[string]grammar.MDGrammarRuleDef
@@ -196,6 +169,52 @@ func TestParse(t *testing.T) {
 				},
 			},
 			nil,
+		},
+		{
+			"rule-ref",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDRefRule{
+						Name: "BAR",
+					},
+					IsRoot: true,
+				},
+				"BAR": {
+					Params: []string{},
+					Rule: &grammar.MDTokenRule{
+						TokenType: "bloop_token",
+					},
+					IsRoot: false,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+			},
+			&MDRuleRefInstance{
+				Name: "BAR",
+				Term: &MDTokenRuleInstance{
+					TokenType: "bloop_token",
+				},
+			},
+			nil,
+		},
+		{
+			"rule-ref-no-exists",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDRefRule{
+						Name: "BAR",
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+			},
+			nil,
+			fmt.Errorf("no match"),
 		},
 		{
 			"partial-parse",

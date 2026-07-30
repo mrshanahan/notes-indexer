@@ -28,19 +28,28 @@ type MDZeroPlusRuleInstance struct {
 
 func (i *MDZeroPlusRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_ZEROPLUS }
 
+type MDRuleRefInstance struct {
+	Name string
+	Term MDGrammarRuleInstance
+}
+
+func (i *MDRuleRefInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_REF }
+
 type MDToken interface {
 	GetGrammarName() string
 }
 
 type parserContext struct {
 	Index int
+	Rules map[string]grammar.MDGrammarRuleDef
 	// TODO: Function arg context
 	// TODO: Group context
 }
 
-func newParserContext() *parserContext {
+func newParserContext(rules map[string]grammar.MDGrammarRuleDef) *parserContext {
 	return &parserContext{
 		Index: 0,
+		Rules: rules,
 	}
 }
 
@@ -58,7 +67,7 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 	}
 
 	root := roots[0]
-	ctx := newParserContext()
+	ctx := newParserContext(rules)
 	if parsed := tryMatchRule(rules[root].Rule, tokens, ctx); parsed != nil {
 		if ctx.Index < len(tokens) {
 			return parsed, fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(tokens)-ctx.Index, tokens[ctx.Index:])
@@ -72,7 +81,7 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserContext) MDGrammarRuleInstance {
 	// oldContext := *ctx
 
-	// TODO: Properly backtrack context
+	// TODO: Properly backtrack context, esp. index
 
 	if rule.GetType() == grammar.RULE_TOKEN {
 		tokenRule := rule.(*grammar.MDTokenRule)
@@ -80,6 +89,20 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 			ctx.Index += 1
 			return &MDTokenRuleInstance{
 				TokenType: tokenRule.TokenType,
+			}
+		}
+		return nil
+	}
+
+	if rule.GetType() == grammar.RULE_REF {
+		refRule := rule.(*grammar.MDRefRule)
+		if r, prs := ctx.Rules[refRule.Name]; prs {
+			matched := tryMatchRule(r.Rule, tokens, ctx)
+			if matched != nil {
+				return &MDRuleRefInstance{
+					Name: refRule.Name,
+					Term: matched,
+				}
 			}
 		}
 		return nil
