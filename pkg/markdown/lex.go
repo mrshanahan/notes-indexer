@@ -345,19 +345,3 @@ func Lex(text string) []MDToken {
 
 	return tokens
 }
-
-var LINE_SPLIT_PATT *regexp.Regexp = regexp.MustCompile("\r?\n")
-
-func splitLines(text string) []string {
-	indices := LINE_SPLIT_PATT.FindAllStringIndex(text, -1)
-	lines := []string{}
-	cur := 0
-	for _, xy := range indices {
-		x, y := xy[0], xy[1]
-		lines = append(lines, text[cur:x])
-		cur = y
-	}
-	lines = append(lines, text[cur:])
-
-	return lines
-}

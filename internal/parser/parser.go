@@ -10,8 +10,38 @@ type MDGrammarRuleInstance interface {
 	GetType() grammar.MDGrammarRuleType
 }
 
+type MDTokenRuleInstance struct {
+	TokenType string
+}
+
+func (i *MDTokenRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_TOKEN }
+
+type MDAtMostOneRuleInstance struct {
+	Terms []MDGrammarRuleInstance
+}
+
+func (i *MDAtMostOneRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_ATMOSTONE }
+
+type MDZeroPlusRuleInstance struct {
+	Terms []MDGrammarRuleInstance
+}
+
+func (i *MDZeroPlusRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_ZEROPLUS }
+
 type MDToken interface {
 	GetGrammarName() string
+}
+
+type parserContext struct {
+	Index int
+	// TODO: Function arg context
+	// TODO: Group context
+}
+
+func newParserContext() *parserContext {
+	return &parserContext{
+		Index: 0,
+	}
 }
 
 func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGrammarRuleInstance, error) {
@@ -27,5 +57,53 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 		return nil, fmt.Errorf("invalid grammar rules - multiple root rules found: %v", roots)
 	}
 
-	return nil, nil
+	root := roots[0]
+	ctx := newParserContext()
+	if parsed := tryMatchRule(rules[root].Rule, tokens, ctx); parsed != nil {
+		if ctx.Index < len(tokens) {
+			return parsed, fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(tokens)-ctx.Index, tokens[ctx.Index:])
+		}
+		return parsed, nil
+	}
+
+	return nil, fmt.Errorf("no match")
+}
+
+func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserContext) MDGrammarRuleInstance {
+	// oldContext := *ctx
+
+	// TODO: Properly backtrack context
+
+	if rule.GetType() == grammar.RULE_TOKEN {
+		tokenRule := rule.(*grammar.MDTokenRule)
+		if len(tokens) > ctx.Index && tokens[ctx.Index].GetGrammarName() == tokenRule.TokenType {
+			ctx.Index += 1
+			return &MDTokenRuleInstance{
+				TokenType: tokenRule.TokenType,
+			}
+		}
+		return nil
+	}
+
+	if rule.GetType() == grammar.RULE_ATMOSTONE {
+		atMostOneRule := rule.(*grammar.MDAtMostOneRule)
+		terms := []MDGrammarRuleInstance{}
+		if res := tryMatchRule(atMostOneRule.Term, tokens, ctx); res != nil {
+			terms = append(terms, res)
+		}
+		return &MDAtMostOneRuleInstance{Terms: terms}
+	}
+
+	if rule.GetType() == grammar.RULE_ZEROPLUS {
+		zeroPlusRule := rule.(*grammar.MDZeroPlusRule)
+		terms := []MDGrammarRuleInstance{}
+		res := tryMatchRule(zeroPlusRule.Term, tokens, ctx)
+		for res != nil {
+			terms = append(terms, res)
+			res = tryMatchRule(zeroPlusRule.Term, tokens, ctx)
+		}
+		return &MDZeroPlusRuleInstance{Terms: terms}
+	}
+
+	return nil
 }
