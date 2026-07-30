@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -214,7 +215,10 @@ func TestParse(t *testing.T) {
 				mdTestToken{"bloop_token"},
 			},
 			nil,
-			fmt.Errorf("no match"),
+			errors.Join(
+				errors.New("rule referenced but not defined: BAR"),
+				errors.New("no match"),
+			),
 		},
 		{
 			"partial-parse",

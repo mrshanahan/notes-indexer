@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 
 	"mrshanahan.com/notes-indexer/internal/grammar"
@@ -40,16 +41,26 @@ type MDToken interface {
 }
 
 type parserContext struct {
-	Index int
-	Rules map[string]grammar.MDGrammarRuleDef
+	Index  int
+	Rules  map[string]grammar.MDGrammarRuleDef
+	Errors []error
 	// TODO: Function arg context
 	// TODO: Group context
 }
 
+func (c *parserContext) AddError(err error) {
+	c.Errors = append(c.Errors, err)
+}
+
+func (c *parserContext) GetError() error {
+	return errors.Join(c.Errors...)
+}
+
 func newParserContext(rules map[string]grammar.MDGrammarRuleDef) *parserContext {
 	return &parserContext{
-		Index: 0,
-		Rules: rules,
+		Index:  0,
+		Rules:  rules,
+		Errors: nil,
 	}
 }
 
@@ -70,12 +81,13 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 	ctx := newParserContext(rules)
 	if parsed := tryMatchRule(rules[root].Rule, tokens, ctx); parsed != nil {
 		if ctx.Index < len(tokens) {
-			return parsed, fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(tokens)-ctx.Index, tokens[ctx.Index:])
+			ctx.AddError(fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(tokens)-ctx.Index, tokens[ctx.Index:]))
 		}
-		return parsed, nil
+		return parsed, ctx.GetError()
 	}
 
-	return nil, fmt.Errorf("no match")
+	ctx.AddError(fmt.Errorf("no match"))
+	return nil, ctx.GetError()
 }
 
 func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserContext) MDGrammarRuleInstance {
@@ -104,6 +116,8 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 					Term: matched,
 				}
 			}
+		} else {
+			ctx.AddError(fmt.Errorf("rule referenced but not defined: %s", refRule.Name))
 		}
 		return nil
 	}
