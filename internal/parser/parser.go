@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"mrshanahan.com/notes-indexer/internal/grammar"
 )
@@ -35,6 +36,12 @@ type MDRuleRefInstance struct {
 }
 
 func (i *MDRuleRefInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_REF }
+
+type MDProductRuleInstance struct {
+	Terms []MDGrammarRuleInstance
+}
+
+func (i *MDProductRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_PRODUCT }
 
 type MDToken interface {
 	GetGrammarName() string
@@ -74,6 +81,7 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("invalid grammar rules - no root rule found")
 	} else if len(roots) > 1 {
+		slices.Sort(roots)
 		return nil, fmt.Errorf("invalid grammar rules - multiple root rules found: %v", roots)
 	}
 
@@ -120,6 +128,20 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 			ctx.AddError(fmt.Errorf("rule referenced but not defined: %s", refRule.Name))
 		}
 		return nil
+	}
+
+	if rule.GetType() == grammar.RULE_PRODUCT {
+		prodRule := rule.(*grammar.MDProductRule)
+		terms := []MDGrammarRuleInstance{}
+		for _, r := range prodRule.Terms {
+			matched := tryMatchRule(r, tokens, ctx)
+			if matched != nil {
+				terms = append(terms, matched)
+			} else {
+				return nil
+			}
+		}
+		return &MDProductRuleInstance{Terms: terms}
 	}
 
 	if rule.GetType() == grammar.RULE_ATMOSTONE {

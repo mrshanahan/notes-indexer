@@ -221,6 +221,81 @@ func TestParse(t *testing.T) {
 			),
 		},
 		{
+			"product-rule-matching",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bar_token"},
+				mdTestToken{"blam_token"},
+			},
+			&MDProductRuleInstance{
+				Terms: []MDGrammarRuleInstance{
+					&MDTokenRuleInstance{"bloop_token"},
+					&MDTokenRuleInstance{"bar_token"},
+					&MDTokenRuleInstance{"blam_token"},
+				},
+			},
+			nil,
+		},
+		{
+			"product-rule-no-matching",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"floop_token"},
+				mdTestToken{"bar_token"},
+				mdTestToken{"blam_token"},
+			},
+			nil,
+			errors.New("no match"),
+		},
+		{
+			"product-rule-partial-match",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bar_token"},
+				mdTestToken{"flim_token"},
+			},
+			nil,
+			errors.New("no match"),
+		},
+		{
 			"partial-parse",
 			map[string]grammar.MDGrammarRuleDef{
 				"FOO": {
