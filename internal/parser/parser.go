@@ -43,6 +43,13 @@ type MDProductRuleInstance struct {
 
 func (i *MDProductRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_PRODUCT }
 
+type MDUnionRuleInstance struct {
+	MatchingTermIndex int
+	MatchingTerm      MDGrammarRuleInstance
+}
+
+func (i *MDUnionRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_UNION }
+
 type MDToken interface {
 	GetGrammarName() string
 }
@@ -142,6 +149,20 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 			}
 		}
 		return &MDProductRuleInstance{Terms: terms}
+	}
+
+	if rule.GetType() == grammar.RULE_UNION {
+		unionRule := rule.(*grammar.MDUnionRule)
+		for i, r := range unionRule.Terms {
+			matched := tryMatchRule(r, tokens, ctx)
+			if matched != nil {
+				return &MDUnionRuleInstance{
+					MatchingTermIndex: i,
+					MatchingTerm:      matched,
+				}
+			}
+		}
+		return nil
 	}
 
 	if rule.GetType() == grammar.RULE_ATMOSTONE {

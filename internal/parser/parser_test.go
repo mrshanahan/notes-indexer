@@ -296,6 +296,137 @@ func TestParse(t *testing.T) {
 			errors.New("no match"),
 		},
 		{
+			"union-rule-match-first",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+							&grammar.MDTokenRule{TokenType: "flim_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+			},
+			&MDUnionRuleInstance{
+				MatchingTermIndex: 0,
+				MatchingTerm: &MDTokenRuleInstance{
+					TokenType: "bloop_token",
+				},
+			},
+			nil,
+		},
+		{
+			"union-rule-match-middle",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+							&grammar.MDTokenRule{TokenType: "flim_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bar_token"},
+			},
+			&MDUnionRuleInstance{
+				MatchingTermIndex: 1,
+				MatchingTerm: &MDTokenRuleInstance{
+					TokenType: "bar_token",
+				},
+			},
+			nil,
+		},
+		{
+			"union-rule-match-last",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+							&grammar.MDTokenRule{TokenType: "flim_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"flim_token"},
+			},
+			&MDUnionRuleInstance{
+				MatchingTermIndex: 3,
+				MatchingTerm: &MDTokenRuleInstance{
+					TokenType: "flim_token",
+				},
+			},
+			nil,
+		},
+		{
+			"union-rule-no-match",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+							&grammar.MDTokenRule{TokenType: "flim_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"blorp_token"},
+			},
+			nil,
+			errors.New("no match"),
+		},
+		{
+			"union-rule-partial-match",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "bar_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+							&grammar.MDTokenRule{TokenType: "flim_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"blorp_token"},
+			},
+			&MDUnionRuleInstance{
+				MatchingTermIndex: 0,
+				MatchingTerm: &MDTokenRuleInstance{
+					TokenType: "bloop_token",
+				},
+			},
+			fmt.Errorf("parsed partial input; 1 tokens remaining after parsing: %v", []MDToken{mdTestToken{"blorp_token"}}),
+		},
+		{
 			"partial-parse",
 			map[string]grammar.MDGrammarRuleDef{
 				"FOO": {
