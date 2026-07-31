@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"mrshanahan.com/notes-indexer/internal/grammar"
+	"mrshanahan.com/notes-indexer/internal/util"
 )
 
 type MDGrammarRuleInstance interface {
@@ -18,17 +20,29 @@ type MDTokenRuleInstance struct {
 
 func (i *MDTokenRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_TOKEN }
 
+func (i *MDTokenRuleInstance) String() string { return i.TokenType }
+
 type MDAtMostOneRuleInstance struct {
 	Terms []MDGrammarRuleInstance
 }
 
 func (i *MDAtMostOneRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_ATMOSTONE }
 
+func (i *MDAtMostOneRuleInstance) String() string {
+	terms := util.Map(i.Terms, func(j MDGrammarRuleInstance) string { return fmt.Sprintf("%v", j) })
+	return fmt.Sprintf("?:(%s)", strings.Join(terms, " "))
+}
+
 type MDZeroPlusRuleInstance struct {
 	Terms []MDGrammarRuleInstance
 }
 
 func (i *MDZeroPlusRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_ZEROPLUS }
+
+func (i *MDZeroPlusRuleInstance) String() string {
+	terms := util.Map(i.Terms, func(j MDGrammarRuleInstance) string { return fmt.Sprintf("%v", j) })
+	return fmt.Sprintf("*:(%s)", strings.Join(terms, " "))
+}
 
 type MDRuleRefInstance struct {
 	Name string
@@ -37,11 +51,18 @@ type MDRuleRefInstance struct {
 
 func (i *MDRuleRefInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_REF }
 
+func (i *MDRuleRefInstance) String() string { return fmt.Sprintf("%s:(%v)", i.Name, i.Term) }
+
 type MDProductRuleInstance struct {
 	Terms []MDGrammarRuleInstance
 }
 
 func (i *MDProductRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_PRODUCT }
+
+func (i *MDProductRuleInstance) String() string {
+	terms := util.Map(i.Terms, func(j MDGrammarRuleInstance) string { return fmt.Sprintf("%v", j) })
+	return strings.Join(terms, " ")
+}
 
 type MDUnionRuleInstance struct {
 	MatchingTermIndex int
@@ -49,6 +70,10 @@ type MDUnionRuleInstance struct {
 }
 
 func (i *MDUnionRuleInstance) GetType() grammar.MDGrammarRuleType { return grammar.RULE_UNION }
+
+func (i *MDUnionRuleInstance) String() string {
+	return fmt.Sprintf("UNION(%d):(%v)", i.MatchingTermIndex, i.MatchingTerm)
+}
 
 type MDToken interface {
 	GetGrammarName() string
@@ -68,6 +93,11 @@ func (c *parserContext) AddError(err error) {
 
 func (c *parserContext) GetError() error {
 	return errors.Join(c.Errors...)
+}
+
+func (c *parserContext) RestoreFrom(d parserContext) {
+	// Rules are readonly, and we want to preserve errors.
+	c.Index = d.Index
 }
 
 func newParserContext(rules map[string]grammar.MDGrammarRuleDef) *parserContext {
@@ -106,7 +136,7 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 }
 
 func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserContext) MDGrammarRuleInstance {
-	// oldContext := *ctx
+	oldContext := *ctx
 
 	// TODO: Properly backtrack context, esp. index
 
@@ -118,6 +148,7 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 				TokenType: tokenRule.TokenType,
 			}
 		}
+		ctx.RestoreFrom(oldContext)
 		return nil
 	}
 
@@ -134,6 +165,7 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 		} else {
 			ctx.AddError(fmt.Errorf("rule referenced but not defined: %s", refRule.Name))
 		}
+		ctx.RestoreFrom(oldContext)
 		return nil
 	}
 
@@ -145,6 +177,7 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 			if matched != nil {
 				terms = append(terms, matched)
 			} else {
+				ctx.RestoreFrom(oldContext)
 				return nil
 			}
 		}
@@ -162,6 +195,7 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 				}
 			}
 		}
+		ctx.RestoreFrom(oldContext)
 		return nil
 	}
 
@@ -185,5 +219,6 @@ func tryMatchRule(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserConte
 		return &MDZeroPlusRuleInstance{Terms: terms}
 	}
 
+	ctx.RestoreFrom(oldContext)
 	return nil
 }

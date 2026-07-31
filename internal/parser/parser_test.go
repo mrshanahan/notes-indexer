@@ -426,6 +426,46 @@ func TestParse(t *testing.T) {
 			},
 			fmt.Errorf("parsed partial input; 1 tokens remaining after parsing: %v", []MDToken{mdTestToken{"blorp_token"}}),
 		},
+		// TODO: Another recursive descent backtracking test attempting to re-parse if
+		// we only get a partial parse. E.g. /bloop? | bloop*/ should fully parse "bloop bloop".
+		{
+			"recursive-descent-backtracking-nomatch",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDProductRule{
+								Terms: []grammar.MDGrammarRule{
+									&grammar.MDAtMostOneRule{
+										Term: &grammar.MDTokenRule{TokenType: "bloop_token"},
+									},
+									&grammar.MDTokenRule{TokenType: "blamp_token"},
+								},
+							},
+							&grammar.MDZeroPlusRule{
+								Term: &grammar.MDTokenRule{TokenType: "bloop_token"},
+							},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+			},
+			&MDUnionRuleInstance{
+				MatchingTermIndex: 1,
+				MatchingTerm: &MDZeroPlusRuleInstance{
+					Terms: []MDGrammarRuleInstance{
+						&MDTokenRuleInstance{TokenType: "bloop_token"},
+						&MDTokenRuleInstance{TokenType: "bloop_token"},
+					},
+				},
+			},
+			nil,
+		},
 		{
 			"partial-parse",
 			map[string]grammar.MDGrammarRuleDef{
