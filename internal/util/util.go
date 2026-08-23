@@ -27,3 +27,13 @@ func MaxBy[T any](xs []T, f func(T, T) int) *T {
 	}
 	return max
 }
+
+func Except[T comparable](xs []T, rm T) []T {
+	ys := make([]T, len(xs))
+	for _, x := range xs {
+		if x != rm {
+			ys = append(ys, x)
+		}
+	}
+	return ys
+}
