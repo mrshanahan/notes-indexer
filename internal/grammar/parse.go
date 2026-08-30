@@ -128,6 +128,7 @@ func (t MDGrammarRuleType) String() string {
 
 type MDGrammarRule interface {
 	GetType() MDGrammarRuleType
+	GetParent() MDGrammarRule
 }
 
 type MDGrammar struct {
@@ -137,26 +138,35 @@ type MDGrammar struct {
 
 type MDTokenRule struct {
 	TokenType string
+	Parent    MDGrammarRule
 }
 
 func (r *MDTokenRule) GetType() MDGrammarRuleType { return RULE_TOKEN }
 
+func (r *MDTokenRule) GetParent() MDGrammarRule { return r.Parent }
+
 func (r *MDTokenRule) String() string { return fmt.Sprintf("TOKEN(%v)", r.TokenType) }
 
 type MDRefRule struct {
-	Name string
+	Name   string
+	Parent MDGrammarRule
 }
 
 func (r *MDRefRule) GetType() MDGrammarRuleType { return RULE_REF }
 
+func (r *MDRefRule) GetParent() MDGrammarRule { return r.Parent }
+
 func (r *MDRefRule) String() string { return fmt.Sprintf("RULE(%v)", r.Name) }
 
 type MDFuncRefRule struct {
-	Name string
-	Args []MDGrammarValue
+	Name   string
+	Args   []MDGrammarValue
+	Parent MDGrammarRule
 }
 
 func (r *MDFuncRefRule) GetType() MDGrammarRuleType { return RULE_FUNC_REF }
+
+func (r *MDFuncRefRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDFuncRefRule) String() string {
 	paramStrs := util.Map(r.Args, func(p MDGrammarValue) string { return fmt.Sprintf("%v", p) })
@@ -164,18 +174,24 @@ func (r *MDFuncRefRule) String() string {
 }
 
 type MDAtMostOneRule struct {
-	Term MDGrammarRule
+	Term   MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDAtMostOneRule) GetType() MDGrammarRuleType { return RULE_ATMOSTONE }
 
+func (r *MDAtMostOneRule) GetParent() MDGrammarRule { return r.Parent }
+
 func (r *MDAtMostOneRule) String() string { return fmt.Sprintf("(%v)?", r.Term) }
 
 type MDUnionRule struct {
-	Terms []MDGrammarRule
+	Terms  []MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDUnionRule) GetType() MDGrammarRuleType { return RULE_UNION }
+
+func (r *MDUnionRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDUnionRule) String() string {
 	strTerms := util.Map(r.Terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
@@ -183,10 +199,13 @@ func (r *MDUnionRule) String() string {
 }
 
 type MDProductRule struct {
-	Terms []MDGrammarRule
+	Terms  []MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDProductRule) GetType() MDGrammarRuleType { return RULE_PRODUCT }
+
+func (r *MDProductRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDProductRule) String() string {
 	strTerms := util.Map(r.Terms, func(t MDGrammarRule) string { return fmt.Sprintf("%v", t) })
@@ -194,42 +213,54 @@ func (r *MDProductRule) String() string {
 }
 
 type MDZeroPlusRule struct {
-	Term MDGrammarRule
+	Term   MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDZeroPlusRule) GetType() MDGrammarRuleType { return RULE_ZEROPLUS }
+
+func (r *MDZeroPlusRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDZeroPlusRule) String() string {
 	return fmt.Sprintf("(%v)*", r.Term)
 }
 
 type MDOnePlusRule struct {
-	Term MDGrammarRule
+	Term   MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDOnePlusRule) GetType() MDGrammarRuleType { return RULE_ONEPLUS }
+
+func (r *MDOnePlusRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDOnePlusRule) String() string {
 	return fmt.Sprintf("(%v)+", r.Term)
 }
 
 type MDCustomRepeatRule struct {
-	Term MDGrammarRule
-	From int
-	To   int
+	Term   MDGrammarRule
+	From   int
+	To     int
+	Parent MDGrammarRule
 }
 
 func (r *MDCustomRepeatRule) GetType() MDGrammarRuleType { return RULE_CUSTOMREPEAT }
+
+func (r *MDCustomRepeatRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDCustomRepeatRule) String() string {
 	return fmt.Sprintf("(%v){%d,%d}", r.Term, r.From, r.To)
 }
 
 type MDLiteralRule struct {
-	Value string
+	Value  string
+	Parent MDGrammarRule
 }
 
 func (r *MDLiteralRule) GetType() MDGrammarRuleType { return RULE_LITERAL }
+
+func (r *MDLiteralRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDLiteralRule) String() string { return fmt.Sprintf("'%s'", r.Value) }
 
@@ -241,22 +272,32 @@ type MDDefinition struct {
 
 func (r *MDDefinition) GetType() MDGrammarRuleType { return RULE_DEFINITION }
 
+// Definitions have no parents in the syntax tree; "root" only refers to if it is an
+// entrypoint to the language
+func (r *MDDefinition) GetParent() MDGrammarRule { return nil }
+
 func (r *MDDefinition) String() string { return fmt.Sprintf("DEFN(%s): %v", r.Name, r.Rule) }
 
 type MDGroupReferenceRule struct {
-	Name string
+	Name   string
+	Parent MDGrammarRule
 }
 
 func (r *MDGroupReferenceRule) GetType() MDGrammarRuleType { return RULE_GROUP_REFERENCE }
 
+func (r *MDGroupReferenceRule) GetParent() MDGrammarRule { return r.Parent }
+
 func (r *MDGroupReferenceRule) String() string { return fmt.Sprintf("<%s>)", r.Name) }
 
 type MDGroupDefinitionRule struct {
-	Name string
-	Rule MDGrammarRule
+	Name   string
+	Rule   MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDGroupDefinitionRule) GetType() MDGrammarRuleType { return RULE_GROUP_DEFINITION }
+
+func (r *MDGroupDefinitionRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDGroupDefinitionRule) String() string { return fmt.Sprintf("(<%s>:%v)", r.Name, r.Rule) }
 
@@ -267,6 +308,9 @@ type MDFuncDefinition struct {
 }
 
 func (r *MDFuncDefinition) GetType() MDGrammarRuleType { return RULE_FUNC_DEFINITION }
+
+// See MDDefinition.GetParent()
+func (r *MDFuncDefinition) GetParent() MDGrammarRule { return nil }
 
 func (r *MDFuncDefinition) String() string {
 	return fmt.Sprintf("FUNC_DEFN(%s %s): %v", r.Name, strings.Join(r.Params, ", "), r.Rule)
@@ -279,11 +323,14 @@ const (
 )
 
 type MDIndeterminateRule struct {
-	Typ   MDIndeterminateRuleType
-	Rules []MDGrammarRule
+	Typ    MDIndeterminateRuleType
+	Rules  []MDGrammarRule
+	Parent MDGrammarRule
 }
 
 func (r *MDIndeterminateRule) GetType() MDGrammarRuleType { return RULE_INDETERMINATE }
+
+func (r *MDIndeterminateRule) GetParent() MDGrammarRule { return r.Parent }
 
 func (r *MDIndeterminateRule) String() string {
 	switch r.Typ {
@@ -405,7 +452,86 @@ func ParseGrammarRules(rules string) (map[string]MDGrammarRuleDef, error) {
 	}
 
 	err = setRuleDefinition(ruleMap, rule)
+
+	for _, def := range ruleMap {
+		populateParentRefs(def.Rule, nil)
+	}
 	return ruleMap, err
+}
+
+func populateParentRefs(rule MDGrammarRule, parent MDGrammarRule) {
+	switch rule.GetType() {
+	case RULE_ATMOSTONE:
+		atMostOne := rule.(*MDAtMostOneRule)
+		atMostOne.Parent = parent
+		populateParentRefs(atMostOne.Term, atMostOne)
+		return
+	case RULE_CUSTOMREPEAT:
+		customRepeat := rule.(*MDCustomRepeatRule)
+		customRepeat.Parent = parent
+		populateParentRefs(customRepeat.Term, customRepeat)
+		return
+	case RULE_FUNC_REF:
+		funcRef := rule.(*MDFuncRefRule)
+		funcRef.Parent = parent
+		return
+	case RULE_GROUP_DEFINITION:
+		groupDef := rule.(*MDGroupDefinitionRule)
+		groupDef.Parent = parent
+		populateParentRefs(groupDef.Rule, groupDef)
+		return
+	case RULE_GROUP_REFERENCE:
+		groupRef := rule.(*MDGroupReferenceRule)
+		groupRef.Parent = parent
+		return
+	case RULE_INDETERMINATE:
+		indeterminate := rule.(*MDIndeterminateRule)
+		indeterminate.Parent = parent
+		for _, r := range indeterminate.Rules {
+			populateParentRefs(r, indeterminate)
+		}
+		return
+	case RULE_LITERAL:
+		literal := rule.(*MDLiteralRule)
+		literal.Parent = parent
+		return
+	case RULE_ONEPLUS:
+		onePlus := rule.(*MDOnePlusRule)
+		onePlus.Parent = parent
+		populateParentRefs(onePlus.Term, onePlus)
+		return
+	case RULE_PRODUCT:
+		product := rule.(*MDProductRule)
+		product.Parent = parent
+		for _, r := range product.Terms {
+			populateParentRefs(r, product)
+		}
+		return
+	case RULE_REF:
+		ref := rule.(*MDRefRule)
+		ref.Parent = parent
+		return
+	case RULE_TOKEN:
+		token := rule.(*MDTokenRule)
+		token.Parent = parent
+		return
+	case RULE_UNION:
+		union := rule.(*MDUnionRule)
+		union.Parent = parent
+		for _, r := range union.Terms {
+			populateParentRefs(r, union)
+		}
+		return
+	case RULE_ZEROPLUS:
+		zeroPlus := rule.(*MDZeroPlusRule)
+		zeroPlus.Parent = parent
+		populateParentRefs(zeroPlus.Term, zeroPlus)
+		return
+	case RULE_REF_INVOCATION:
+	case RULE_DEFINITION:
+	case RULE_FUNC_DEFINITION:
+		return
+	}
 }
 
 func setRuleDefinition(ruleMap map[string]MDGrammarRuleDef, def MDGrammarRule) error {
@@ -553,7 +679,7 @@ func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGr
 
 	if continueProcessing {
 		// Sub-group completed due to hitting top-level OR - send it back in until no more ORs
-		unionsubrule := &MDUnionRule{[]MDGrammarRule{rule}}
+		unionsubrule := &MDUnionRule{[]MDGrammarRule{rule}, nil}
 		for continueProcessing && i <= len(tokens)-1 {
 			rule, continueProcessing, i, err = parseGrammarSubRule(i, tokens, nestedLevel)
 			if err != nil {
@@ -577,7 +703,7 @@ func parseGrammarRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGr
 func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (MDGrammarRule, bool, int, error) {
 	// TODO: Named groups
 	// fmt.Printf("enter parseGrammarSubRule: i=%d, nestedLevel=%d\n", i, nestedLevel)
-	subrule := &MDProductRule{[]MDGrammarRule{}}
+	subrule := &MDProductRule{[]MDGrammarRule{}, nil}
 	var rule MDGrammarRule
 	var err error
 
@@ -594,13 +720,13 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 		// - Close paren
 		case RULE_TOKEN_CHAR_LITERAL:
 			literal := t.(*mdGrammarRuleCharLiteral)
-			rule = &MDLiteralRule{literal.Value}
+			rule = &MDLiteralRule{literal.Value, nil}
 			i += 1
 			// i pointing to next token
 		case RULE_TOKEN_TOKEN_NAME:
 			// TODO: Could also be builtin function
 			token := t.(*mdGrammarRuleTokenName)
-			rule = &MDTokenRule{token.Name}
+			rule = &MDTokenRule{token.Name, nil}
 			i += 1
 			// i pointing to next token
 		case RULE_TOKEN_OPEN_BRACKET:
@@ -619,7 +745,7 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 			}
 			i += 3
 			ruleRef := ruleToken.(*mdGrammarRuleRuleName)
-			rule = &MDGroupReferenceRule{ruleRef.Name}
+			rule = &MDGroupReferenceRule{ruleRef.Name, nil}
 			// i pointing to next token
 		case RULE_TOKEN_RULE_NAME:
 			ref := t.(*mdGrammarRuleRuleName)
@@ -647,15 +773,17 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 							INDETERMINATE_FUNC_REF_OR_SUBGROUP,
 							[]MDGrammarRule{
 								funcRefRule,
-								&MDRefRule{ref.Name},
+								&MDRefRule{ref.Name, nil},
 								subgroupRule,
+								nil,
 							},
+							nil,
 						}
 					} else {
 						rule = funcRefRule
 					}
 				} else {
-					rule = &MDRefRule{ref.Name}
+					rule = &MDRefRule{ref.Name, nil}
 					i += 1
 				}
 				// i pointing in the various cases:
@@ -668,7 +796,7 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 					goto endOfRule
 				}
 
-				rule = &MDRefRule{ref.Name}
+				rule = &MDRefRule{ref.Name, nil}
 				i += 1
 			}
 			// i pointing to next token
@@ -681,7 +809,7 @@ func parseGrammarSubRule(i int, tokens []mdGrammarRuleToken, nestedLevel int) (M
 				return returnSingleChildOrParentRule(subrule), false, i, err
 			}
 			if groupName != "" {
-				rule = &MDGroupDefinitionRule{groupName, rule}
+				rule = &MDGroupDefinitionRule{groupName, rule, nil}
 			}
 			// only possibility here is RULE_TOKEN_CLOSE_PAREN
 			// i pointing to next token after close paren
@@ -753,7 +881,7 @@ func tryParseFuncRef(i int, tokens []mdGrammarRuleToken) (*MDFuncRefRule, int) {
 	}
 
 	name := nameRule.(*mdGrammarRuleRuleName).Name
-	return &MDFuncRefRule{name, args}, i
+	return &MDFuncRefRule{name, args, nil}, i
 }
 
 func parseBuiltinFunctionCall(i int, tokens []mdGrammarRuleToken) (*MDFunctionCallValue, int, error) {
@@ -882,11 +1010,11 @@ func tryParseTermModifiers(rule MDGrammarRule, i int, tokens []mdGrammarRuleToke
 	// - +
 	// - {n,m}
 	case RULE_TOKEN_ATMOSTONE:
-		return &MDAtMostOneRule{rule}, i + 1, nil
+		return &MDAtMostOneRule{rule, nil}, i + 1, nil
 	case RULE_TOKEN_ZEROPLUS:
-		return &MDZeroPlusRule{rule}, i + 1, nil
+		return &MDZeroPlusRule{rule, nil}, i + 1, nil
 	case RULE_TOKEN_ONEPLUS:
-		return &MDOnePlusRule{rule}, i + 1, nil
+		return &MDOnePlusRule{rule, nil}, i + 1, nil
 	case RULE_TOKEN_OPEN_BRACE:
 		return parseCustomRepeat(rule, i+1, tokens)
 	default:
@@ -910,5 +1038,5 @@ func parseCustomRepeat(rule MDGrammarRule, i int, tokens []mdGrammarRuleToken) (
 
 	from := fromToken.(*mdGrammarRuleNumberLiteral).Value
 	to := toToken.(*mdGrammarRuleNumberLiteral).Value
-	return &MDCustomRepeatRule{rule, from, to}, i + 4, nil
+	return &MDCustomRepeatRule{rule, from, to, nil}, i + 4, nil
 }
