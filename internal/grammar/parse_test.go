@@ -139,9 +139,10 @@ func TestParseGrammarRule(t *testing.T) {
 						&MDGroupDefinitionRule{
 							"GRP",
 							prodRule(tokenRule("token1"), tokenRule("token2")),
+							nil,
 						},
 						literalRule("a"),
-						zeroPlusRule(&MDGroupReferenceRule{"GRP"}),
+						zeroPlusRule(&MDGroupReferenceRule{"GRP", nil}),
 					),
 					true,
 				),
@@ -164,6 +165,7 @@ func TestParseGrammarRule(t *testing.T) {
 								},
 							},
 						},
+						nil,
 					},
 					true,
 				),
@@ -183,10 +185,12 @@ func TestParseGrammarRule(t *testing.T) {
 								[]MDGrammarValue{
 									&MDCharLiteralValue{"a"},
 								},
+								nil,
 							},
 							refRule("FUNC1"),
-							&MDLiteralRule{"a"},
+							&MDLiteralRule{"a", nil},
 						},
+						nil,
 					},
 					true,
 				),
@@ -235,6 +239,12 @@ func TestParseGrammarRule(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(s *testing.T) {
+			// Literal definition doesn't have explicit parent backlinks setup,
+			// so we have to do that here
+			for _, ruleDef := range test.expectedOutput {
+				ruleDef.Rule.SetParent(nil)
+			}
+
 			actualOutput, actualError := ParseGrammarRules(test.input)
 			if !reflect.DeepEqual(test.expectedOutput, actualOutput) {
 				s.Errorf("outputs not equal - expected=%v, actual=%v", test.expectedOutput, actualOutput)
@@ -278,37 +288,37 @@ func funcRuleDef(args []string, rule MDGrammarRule) MDGrammarRuleDef {
 }
 
 func unionRule(rules ...MDGrammarRule) MDGrammarRule {
-	return &MDUnionRule{rules}
+	return &MDUnionRule{rules, nil}
 }
 
 func prodRule(rules ...MDGrammarRule) MDGrammarRule {
-	return &MDProductRule{rules}
+	return &MDProductRule{rules, nil}
 }
 
 func refRule(name string) MDGrammarRule {
-	return &MDRefRule{name}
+	return &MDRefRule{name, nil}
 }
 
 func tokenRule(name string) MDGrammarRule {
-	return &MDTokenRule{name}
+	return &MDTokenRule{name, nil}
 }
 
 func zeroPlusRule(rule MDGrammarRule) MDGrammarRule {
-	return &MDZeroPlusRule{rule}
+	return &MDZeroPlusRule{rule, nil}
 }
 
 func onePlusRule(rule MDGrammarRule) MDGrammarRule {
-	return &MDOnePlusRule{rule}
+	return &MDOnePlusRule{rule, nil}
 }
 
 func atMostOneRule(rule MDGrammarRule) MDGrammarRule {
-	return &MDAtMostOneRule{rule}
+	return &MDAtMostOneRule{rule, nil}
 }
 
 func customRepeatRule(rule MDGrammarRule, from, to int) MDGrammarRule {
-	return &MDCustomRepeatRule{rule, from, to}
+	return &MDCustomRepeatRule{rule, from, to, nil}
 }
 
 func literalRule(value string) MDGrammarRule {
-	return &MDLiteralRule{value}
+	return &MDLiteralRule{value, nil}
 }
