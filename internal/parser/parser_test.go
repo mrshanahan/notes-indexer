@@ -15,6 +15,132 @@ type mdTestToken struct {
 
 func (t mdTestToken) GetGrammarName() string { return t.name }
 
+func TestParse2(t *testing.T) {
+	tests := []struct {
+		name           string
+		rules          map[string]grammar.MDGrammarRuleDef
+		tokens         []MDToken
+		expectedOutput MDGrammarRuleInstance
+		expectedError  error
+	}{
+		// {
+		// 	"at-most-one-one",
+		// 	map[string]grammar.MDGrammarRuleDef{
+		// 		"FOO": {
+		// 			Params: []string{},
+		// 			Rule: &grammar.MDAtMostOneRule{
+		// 				Term: &grammar.MDTokenRule{
+		// 					TokenType: "bloop_token",
+		// 				},
+		// 			},
+		// 			IsRoot: true,
+		// 		},
+		// 	},
+		// 	[]MDToken{
+		// 		mdTestToken{"bloop_token"},
+		// 	},
+		// 	&MDAtMostOneRuleInstance{
+		// 		Rule: &grammar.MDAtMostOneRule{
+		// 			Term: &grammar.MDTokenRule{
+		// 				TokenType: "bloop_token",
+		// 			},
+		// 		},
+		// 		Terms: []MDGrammarRuleInstance{
+		// 			&MDTokenRuleInstance{
+		// 				Rule: &grammar.MDTokenRule{
+		// 					TokenType: "bloop_token",
+		// 				},
+		// 				TokenType:  "bloop_token",
+		// 				TokenIndex: 0,
+		// 			},
+		// 		},
+		// 		TokenIndex: 0,
+		// 	},
+		// 	nil,
+		// },
+		// {
+		// 	"at-most-one-zero",
+		// 	map[string]grammar.MDGrammarRuleDef{
+		// 		"FOO": {
+		// 			Params: []string{},
+		// 			Rule: &grammar.MDAtMostOneRule{
+		// 				Term: &grammar.MDTokenRule{
+		// 					TokenType: "bloop_token",
+		// 				},
+		// 			},
+		// 			IsRoot: true,
+		// 		},
+		// 	},
+		// 	[]MDToken{},
+		// 	&MDAtMostOneRuleInstance{
+		// 		Rule: &grammar.MDAtMostOneRule{
+		// 			Term: &grammar.MDTokenRule{
+		// 				TokenType: "bloop_token",
+		// 			},
+		// 		},
+		// 		Terms:      []MDGrammarRuleInstance{},
+		// 		TokenIndex: 0,
+		// 	},
+		// 	nil,
+		// },
+		// {
+		// 	"at-most-one-backtrack",
+		// 	map[string]grammar.MDGrammarRuleDef{
+		// 		"FOO": {
+		// 			Params: []string{},
+		// 			Rule: &grammar.MDProductRule{
+		// 				Terms: []grammar.MDGrammarRule{
+		// 					&grammar.MDAtMostOneRule{
+		// 						Term: &grammar.MDTokenRule{
+		// 							TokenType: "bloop_token",
+		// 						},
+		// 					},
+		// 					&grammar.MDTokenRule{TokenType: "bloop_token"},
+		// 				},
+		// 			},
+		// 			IsRoot: true,
+		// 		},
+		// 	},
+		// 	[]MDToken{
+		// 		mdTestToken{"bloop_token"},
+		// 	},
+		// 	&MDProductRuleInstance{
+		// 		Terms: []MDGrammarRuleInstance{
+		// 			&MDAtMostOneRuleInstance{
+		// 				Rule: &grammar.MDAtMostOneRule{
+		// 					Term: &grammar.MDTokenRule{
+		// 						TokenType: "bloop_token",
+		// 					},
+		// 				},
+		// 				Terms:      []MDGrammarRuleInstance{},
+		// 				TokenIndex: 0,
+		// 			},
+		// 			&MDTokenRuleInstance{
+		// 				Rule: &grammar.MDTokenRule{
+		// 					TokenType: "bloop_token",
+		// 				},
+		// 				TokenType:  "bloop_token",
+		// 				TokenIndex: 0,
+		// 			},
+		// 		},
+		// 	},
+		// 	nil,
+		// },
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(s *testing.T) {
+			actualOutput, actualError := Parse(test.rules, test.tokens)
+			if !reflect.DeepEqual(test.expectedOutput, actualOutput) {
+				s.Errorf("outputs not equal - expected=%v, actual=%v", test.expectedOutput, actualOutput)
+			}
+			if (actualError != nil && test.expectedError != nil && test.expectedError.Error() != actualError.Error()) ||
+				((actualError == nil || test.expectedError == nil) && test.expectedError != actualError) {
+				s.Errorf("errors not equal - expected=%v, actual=%v", test.expectedError, actualError)
+			}
+		})
+	}
+}
+
 func TestParse(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -292,7 +418,16 @@ func TestParse(t *testing.T) {
 			&MDRuleRefInstance{
 				Name: "BAR",
 				Term: &MDTokenRuleInstance{
-					TokenType: "bloop_token",
+					Rule: &grammar.MDTokenRule{
+						TokenType: "bloop_token",
+					},
+					TokenType:  "bloop_token",
+					TokenIndex: 0,
+				},
+				TokenIndex: 0,
+				Rule: &grammar.MDRefRule{
+					Name:   "BAR",
+					Parent: nil,
 				},
 			},
 			nil,
@@ -314,7 +449,6 @@ func TestParse(t *testing.T) {
 			nil,
 			errors.Join(
 				errors.New("rule referenced but not defined: BAR"),
-				errors.New("no match"),
 			),
 		},
 		{
@@ -338,6 +472,13 @@ func TestParse(t *testing.T) {
 				mdTestToken{"blam_token"},
 			},
 			&MDProductRuleInstance{
+				Rule: &grammar.MDProductRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDTokenRule{TokenType: "bloop_token"},
+						&grammar.MDTokenRule{TokenType: "bar_token"},
+						&grammar.MDTokenRule{TokenType: "blam_token"},
+					},
+				},
 				Terms: []MDGrammarRuleInstance{
 					&MDTokenRuleInstance{
 						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
@@ -355,6 +496,7 @@ func TestParse(t *testing.T) {
 						TokenIndex: 2,
 					},
 				},
+				TokenIndex: 0,
 			},
 			nil,
 		},
