@@ -171,18 +171,22 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 
 	cursor := NewContextCursor(ctx.GetRootRuleDef().Rule, ctx.Rules)
 	for {
-		matchedTokenIndex, err := tryMatchRule(cursor.Current(), tokens, ctx)
+		nextTokenIndex, err := tryMatchRule(cursor.Current(), tokens, ctx)
 		if err != nil {
 			ctx.AddError(err)
 			return nil, ctx.GetError()
 		}
 
-		if matchedTokenIndex >= 0 && !cursor.HasNext() {
+		if nextTokenIndex >= 0 && !cursor.HasNext() {
 			// Matched and we're done
-			return cursor.GetRuleInstanceTree(), nil
-		} else if matchedTokenIndex >= 0 {
+			remainingTokens := tokens[nextTokenIndex:]
+			if len(remainingTokens) > 0 {
+				ctx.AddError(fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(remainingTokens), remainingTokens))
+			}
+			return cursor.GetRuleInstanceTree(), ctx.GetError()
+		} else if nextTokenIndex >= 0 {
 			// Matched and we're not done yet
-			more, err := cursor.Next(matchedTokenIndex)
+			more, err := cursor.Next(nextTokenIndex)
 			if err != nil {
 				ctx.AddError(err)
 				return nil, ctx.GetError()
@@ -191,17 +195,18 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 				panic("unexpected result - expected more cursor entires if cursor.HasNext() but instead none")
 			}
 		} else {
-			// No match - attempt to advance rule context
-			prev, err := ctx.Stack.Pop()
-			if err != nil {
-				if err != ErrEmptyStack {
-					ctx.AddError(err)
-				} else {
-					ctx.AddError(fmt.Errorf("no match"))
-				}
+			// No match - pop off rules stack and attempt to advance them.
+			// If no previous state can be advanced and we run out of rules
+			// then we have exhausted our options & have no match.
+			prev := cursor.PopRuleStack()
+			for prev != nil && !prev.Advance() {
+				prev = cursor.PopRuleStack()
+			}
+			if prev == nil {
+				ctx.AddError(fmt.Errorf("no match"))
 				return nil, ctx.GetError()
 			}
-			cursor.ResetTo(*prev)
+			cursor.ResetTo(prev)
 		}
 	}
 }
@@ -230,6 +235,9 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 		}
 	}
 
+	// Return immediately - we will go to the first child next,
+	// and we don't need to do any backtracking management with product
+	// rules.
 	if rule.GetType() == grammar.RULE_PRODUCT {
 		return tokenIndex, nil
 	}
@@ -239,9 +247,9 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 	// doesn't require this but we do need it for "successful" partial
 	// parses that require us to backtrack to the beginning.
 
-	// if rule.GetType() == grammar.RULE_UNION {
-
-	// }
+	if rule.GetType() == grammar.RULE_UNION {
+		return tokenIndex, nil
+	}
 
 	// TODO: Are we doing error handling correctly? Should we be checking
 	// for fatal errors, e.g. on a sub-match here?
