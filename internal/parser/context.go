@@ -17,7 +17,7 @@ type MDGrammarRuleParsingContext interface {
 	MarkParsed()
 	MarkFailed()
 	GetIsParsed() bool
-	Advance() bool
+	// Advance() bool
 	AddChild(child MDGrammarRuleParsingContext)
 }
 
@@ -29,10 +29,10 @@ type mdGrammarRuleParsingContext struct {
 
 type mdProductRuleParsingContext struct {
 	mdGrammarRuleParsingContext
-	Rule           *grammar.MDProductRule
-	ParsedTerms    []MDGrammarRuleParsingContext
-	LastTermParsed int
-	TermToParse    int // TODO: do we need this?
+	Rule        *grammar.MDProductRule
+	ParsedTerms []MDGrammarRuleParsingContext
+	// LastTermParsed int
+	TermToParse int // TODO: do we need this?
 }
 
 func (ctx *mdProductRuleParsingContext) GetTokenIndex() int {
@@ -48,8 +48,8 @@ func (ctx *mdProductRuleParsingContext) GetRule() grammar.MDGrammarRule {
 }
 
 func (ctx *mdProductRuleParsingContext) MarkParsed() {
-	ctx.LastTermParsed += 1
-	if ctx.LastTermParsed >= len(ctx.Rule.Terms)-1 {
+	ctx.TermToParse += 1
+	if ctx.TermToParse > len(ctx.Rule.Terms)-1 {
 		ctx.IsParsed = true
 		if ctx.Parent != nil {
 			ctx.Parent.MarkParsed()
@@ -81,10 +81,10 @@ func (ctx *mdProductRuleParsingContext) AddChild(child MDGrammarRuleParsingConte
 
 type mdUnionRuleParsingContext struct {
 	mdGrammarRuleParsingContext
-	Rule           *grammar.MDUnionRule
-	ParsedTerm     MDGrammarRuleParsingContext
-	LastTermParsed int
-	TermToParse    int
+	Rule       *grammar.MDUnionRule
+	ParsedTerm MDGrammarRuleParsingContext
+	// LastTermParsed int
+	TermToParse int
 }
 
 func (ctx *mdUnionRuleParsingContext) GetTokenIndex() int {
@@ -101,18 +101,18 @@ func (ctx *mdUnionRuleParsingContext) GetRule() grammar.MDGrammarRule {
 
 func (ctx *mdUnionRuleParsingContext) MarkParsed() {
 	ctx.IsParsed = true
-	ctx.Parent.MarkParsed()
+	if ctx.Parent != nil {
+		ctx.Parent.MarkParsed()
+	}
 }
 
 func (ctx *mdUnionRuleParsingContext) MarkFailed() {
+	ctx.IsParsed = false
 	if ctx.TermToParse < len(ctx.Rule.Terms)-1 {
 		ctx.TermToParse += 1
-		ctx.ParsedTerm = nil // TODO: this is set by Next(), should it be set here?
-	} else {
-		ctx.IsParsed = false
-		if ctx.Parent != nil {
-			ctx.Parent.MarkFailed()
-		}
+		ctx.ParsedTerm = nil
+	} else if ctx.Parent != nil {
+		ctx.Parent.MarkFailed()
 	}
 }
 
@@ -124,7 +124,7 @@ func (ctx *mdUnionRuleParsingContext) Advance() bool {
 	if ctx.TermToParse >= len(ctx.Rule.Terms)-1 {
 		return false
 	}
-	ctx.LastTermParsed = -1
+	// ctx.LastTermParsed = -1
 	ctx.ParsedTerm = nil
 	ctx.TermToParse += 1
 	return true
@@ -344,16 +344,16 @@ func newParsingContext(rule grammar.MDGrammarRule, parent MDGrammarRuleParsingCo
 			mdGrammarRuleParsingContext: defaultParsingContext(parent, tokenIndex),
 			Rule:                        rule.(*grammar.MDProductRule),
 			ParsedTerms:                 []MDGrammarRuleParsingContext{},
-			LastTermParsed:              -1,
-			TermToParse:                 -1,
+			TermToParse:                 0,
+			// LastTermParsed:              -1,
 		}
 	case grammar.RULE_UNION:
 		return &mdUnionRuleParsingContext{
 			mdGrammarRuleParsingContext: defaultParsingContext(parent, tokenIndex),
 			Rule:                        rule.(*grammar.MDUnionRule),
 			ParsedTerm:                  nil,
-			LastTermParsed:              -1,
-			TermToParse:                 -1,
+			TermToParse:                 0,
+			// LastTermParsed:              -1,
 		}
 	case grammar.RULE_ONEPLUS,
 		grammar.RULE_ZEROPLUS,
@@ -403,7 +403,6 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 	for cur != nil {
 		switch cur.GetRule().GetType() {
 		case grammar.RULE_TOKEN,
-			grammar.RULE_UNION,
 			grammar.RULE_ATMOSTONE,
 			grammar.RULE_CUSTOMREPEAT,
 			grammar.RULE_ONEPLUS,
@@ -432,18 +431,33 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 			c.current = newCtx
 			return true, nil
 		case grammar.RULE_PRODUCT:
-			prodRule := cur.(*mdProductRuleParsingContext)
-			if prodRule.TermToParse >= len(prodRule.Rule.Terms)-1 {
-				if prodRule.Parent != nil {
-					cur = prodRule.Parent
+			prodRuleCtx := cur.(*mdProductRuleParsingContext)
+			if prodRuleCtx.IsParsed {
+				if prodRuleCtx.Parent != nil {
+					cur = prodRuleCtx.Parent
 					c.current = cur
 				} else {
 					return false, nil
 				}
 			}
-			prodRule.TermToParse += 1
-			newCtx := newParsingContext(prodRule.Rule.Terms[prodRule.TermToParse], prodRule, tokenIndex)
-			prodRule.ParsedTerms = append(prodRule.ParsedTerms, newCtx)
+			newCtx := newParsingContext(prodRuleCtx.Rule.Terms[prodRuleCtx.TermToParse], prodRuleCtx, tokenIndex)
+			prodRuleCtx.ParsedTerms = append(prodRuleCtx.ParsedTerms, newCtx)
+			c.current = newCtx
+			return true, nil
+		case grammar.RULE_UNION:
+			unionRuleCtx := cur.(*mdUnionRuleParsingContext)
+			if unionRuleCtx.IsParsed {
+				if unionRuleCtx.Parent == nil {
+					return false, nil
+				}
+				cur = unionRuleCtx.Parent
+				c.current = cur
+			}
+			if unionRuleCtx.TermToParse >= len(unionRuleCtx.Rule.Terms)-1 {
+				return false, nil
+			}
+			newCtx := newParsingContext(unionRuleCtx.Rule.Terms[unionRuleCtx.TermToParse], unionRuleCtx, tokenIndex)
+			unionRuleCtx.ParsedTerm = newCtx
 			c.current = newCtx
 			return true, nil
 		default:
@@ -458,7 +472,6 @@ func (c *mdGrammarRuleContextCursor) HasNext() bool {
 	for cur != nil {
 		switch cur.GetRule().GetType() {
 		case grammar.RULE_TOKEN,
-			grammar.RULE_UNION,
 			grammar.RULE_ATMOSTONE,
 			grammar.RULE_CUSTOMREPEAT,
 			grammar.RULE_ONEPLUS,
@@ -481,13 +494,23 @@ func (c *mdGrammarRuleContextCursor) HasNext() bool {
 			}
 		case grammar.RULE_PRODUCT:
 			prodRuleCtx := cur.(*mdProductRuleParsingContext)
-			if prodRuleCtx.TermToParse >= len(prodRuleCtx.Rule.Terms)-1 {
+			if prodRuleCtx.IsParsed {
 				if prodRuleCtx.Parent == nil {
 					return false
 				}
 				cur = prodRuleCtx.Parent
 			} else {
 				return true
+			}
+		case grammar.RULE_UNION:
+			unionRuleCtx := cur.(*mdUnionRuleParsingContext)
+			if unionRuleCtx.IsParsed {
+				if unionRuleCtx.Parent == nil {
+					return false
+				}
+				cur = unionRuleCtx.Parent
+			} else {
+				return unionRuleCtx.TermToParse >= len(unionRuleCtx.Rule.Terms)-1
 			}
 		default:
 			panic(fmt.Sprintf("unsupported type: %v", cur.GetRule().GetType()))
@@ -580,7 +603,8 @@ func convertContextToInstanceR(ctx MDGrammarRuleParsingContext) MDGrammarRuleIns
 	case grammar.RULE_PRODUCT:
 		prodCtx := ctx.(*mdProductRuleParsingContext)
 		if len(prodCtx.ParsedTerms) != len(prodCtx.Rule.Terms) {
-			panic("term mismatch after parsing")
+			panic(fmt.Sprintf("term mismatch after parsing - parsed %d, expected %d",
+				len(prodCtx.ParsedTerms), len(prodCtx.Rule.Terms)))
 		}
 		terms := make([]MDGrammarRuleInstance, len(prodCtx.ParsedTerms))
 		for i, t := range prodCtx.ParsedTerms {
@@ -600,7 +624,7 @@ func convertContextToInstanceR(ctx MDGrammarRuleParsingContext) MDGrammarRuleIns
 		term := convertContextToInstanceR(unionCtx.ParsedTerm)
 		unionInst := &MDUnionRuleInstance{
 			Rule:              unionCtx.Rule,
-			MatchingTermIndex: unionCtx.LastTermParsed,
+			MatchingTermIndex: unionCtx.TermToParse, // unionCtx.LastTermParsed,
 			MatchingTerm:      term,
 			TokenIndex:        unionCtx.TokenIndex,
 		}
