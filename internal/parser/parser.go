@@ -169,24 +169,26 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 		return nil, err
 	}
 
-	initrc := newContextFromRule(ctx.GetRootRuleDef().Rule, 0)
-
-	cursor := NewContextCursor(initrc.GetRule(), ctx.Rules)
+	cursor := NewContextCursor(ctx.GetRootRuleDef().Rule, ctx.Rules)
 	for {
-		matchedIdx, err := tryMatchRule(cursor.Current(), tokens, ctx)
+		matchedTokenIndex, err := tryMatchRule(cursor.Current(), tokens, ctx)
 		if err != nil {
 			ctx.AddError(err)
 			return nil, ctx.GetError()
 		}
 
-		if matchedIdx >= 0 && !cursor.HasNext() {
+		if matchedTokenIndex >= 0 && !cursor.HasNext() {
 			// Matched and we're done
-			return ctx.ParseTree.ToRuleInstanceTree()
-		} else if matchedIdx >= 0 {
+			return cursor.GetRuleInstanceTree(), nil
+		} else if matchedTokenIndex >= 0 {
 			// Matched and we're not done yet
-			if _, err := cursor.Next(matchedIdx); err != nil {
+			more, err := cursor.Next(matchedTokenIndex)
+			if err != nil {
 				ctx.AddError(err)
 				return nil, ctx.GetError()
+			}
+			if !more {
+				panic("unexpected result - expected more cursor entires if cursor.HasNext() but instead none")
 			}
 		} else {
 			// No match - attempt to advance rule context
@@ -199,46 +201,37 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 				}
 				return nil, ctx.GetError()
 			}
-			cursor.Reset(*prev)
-			if err := ctx.ResetTo(cursor.Current()); err != nil {
-				ctx.AddError(err)
-				return nil, ctx.GetError()
-			}
+			cursor.ResetTo(*prev)
 		}
 	}
 }
 
-func tryMatchRule(rc MDGrammarRuleContext, tokens []MDToken, ctx *parserContext) (matchedIdx int, err error) {
-	rule := rc.GetRule()
-	tokenidx := rc.GetTokenIndex()
+func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parserContext) (nextTokenIndex int, err error) {
+	rule := rpc.GetRule()
+	tokenIndex := rpc.GetTokenIndex()
 
 	if rule.GetType() == grammar.RULE_TOKEN {
 		tokenRule := rule.(*grammar.MDTokenRule)
-		if len(tokens) > rc.GetTokenIndex() && tokens[ctx.TokenIndex].GetGrammarName() == tokenRule.TokenType {
-			ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-			ctx.TokenIndex += 1
-			return tokenidx, nil
+		if len(tokens) > tokenIndex && tokens[tokenIndex].GetGrammarName() == tokenRule.TokenType {
+			rpc.MarkParsed()
+			return tokenIndex + 1, nil
 		}
+		rpc.MarkFailed()
 		return -1, nil
 	}
 
 	if rule.GetType() == grammar.RULE_REF {
-		// NB: the referenced rule should be resolved by Cursor.Next(). Janky but works for now.
-		ruleRefIdx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-		if err != nil {
-			return -1, err
+		ruleRefRpc := rpc.(*mdRefRuleParsingContext)
+		if refDef, prs := ctx.Rules[ruleRefRpc.Rule.Name]; prs {
+			ruleRefRpc.ReferencedRule = refDef.Rule
+			return tokenIndex, nil
+		} else {
+			return -1, fmt.Errorf("rule referenced but not defined: %s", ruleRefRpc.Rule.Name)
 		}
-		ctx.ParentIndex = ruleRefIdx
-		return ctx.TokenIndex, nil
 	}
 
 	if rule.GetType() == grammar.RULE_PRODUCT {
-		prodNodeIdx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-		if err != nil {
-			return -1, err
-		}
-		ctx.ParentIndex = prodNodeIdx
-		return ctx.TokenIndex, nil
+		return tokenIndex, nil
 	}
 
 	// Below: branching rules. Need to ensure that we preserve
@@ -254,12 +247,17 @@ func tryMatchRule(rc MDGrammarRuleContext, tokens []MDToken, ctx *parserContext)
 	// for fatal errors, e.g. on a sub-match here?
 
 	// if rule.GetType() == grammar.RULE_ATMOSTONE {
-	// 	atMostOneRule := rule.(*grammar.MDAtMostOneRule)
 	// 	atMostOneNodeIdx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
 	// 	if err != nil {
 	// 		ctx.AddError(err)
-	// 		return false
+	// 		return -1, err
 	// 	}
+
+	// 	ctx.Stack.Push(rpc)
+
+	// 	ctx.ParentIndex = atMostOneNodeIdx
+	// 	return ctx.TokenIndex, nil
+	// }
 
 	// 	// TODO: modify behavior based on grammar context
 	// 	// TODO: update main parse method to respect stack & set grammar context
@@ -293,114 +291,3 @@ func tryMatchRule(rc MDGrammarRuleContext, tokens []MDToken, ctx *parserContext)
 
 	return -1, nil
 }
-
-// func tryMatchRuleR(rule grammar.MDGrammarRule, tokens []MDToken, ctx *parserContext) bool {
-// 	// NOTE: ctx.ParentIndex should be the same on exit as it was on entrance.
-// 	if rule.GetType() == grammar.RULE_TOKEN {
-// 		tokenRule := rule.(*grammar.MDTokenRule)
-// 		if len(tokens) > ctx.TokenIndex && tokens[ctx.TokenIndex].GetGrammarName() == tokenRule.TokenType {
-// 			ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-// 			ctx.TokenIndex += 1
-// 			return true
-// 		}
-// 		return false
-// 	}
-
-// 	if rule.GetType() == grammar.RULE_REF {
-// 		refRule := rule.(*grammar.MDRefRule)
-// 		if r, prs := ctx.Rules[refRule.Name]; prs {
-// 			idx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-// 			if err != nil {
-// 				ctx.AddError(err)
-// 				return false
-// 			}
-// 			origParentIndex := ctx.ParentIndex
-// 			ctx.ParentIndex = idx
-// 			success := tryMatchRuleR(r.Rule, tokens, ctx)
-// 			if !success {
-// 				ctx.ParseTree.RemoveChild(origParentIndex, idx)
-// 			}
-// 			ctx.ParentIndex = origParentIndex
-// 			return success
-// 		}
-// 		ctx.AddError(fmt.Errorf("%w: %s", ErrRuleNotFound, refRule.Name))
-// 		return false
-// 	}
-
-// 	if rule.GetType() == grammar.RULE_PRODUCT {
-// 		prodRule := rule.(*grammar.MDProductRule)
-// 		prodNodeIdx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-// 		if err != nil {
-// 			ctx.AddError(err)
-// 			return false
-// 		}
-// 		origParentIdx := ctx.ParentIndex
-// 		ctx.ParentIndex = prodNodeIdx
-// 		for _, r := range prodRule.Terms {
-// 			if !tryMatchRuleR(r, tokens, ctx) {
-// 				// TODO: Removing this node + its children on error causes issue on backtracking.
-// 				// Is this correct?
-
-// 				// if err := ctx.ParseTree.RemoveChild(origParentIdx, prodNodeIdx); err != nil {
-// 				// 	ctx.AddError(err)
-// 				// }
-// 				// ctx.ParentIndex = origParentIdx
-// 				return false
-// 			}
-// 		}
-// 		ctx.ParentIndex = origParentIdx
-// 		return true
-// 	}
-
-// 	// Below: branching rules. Need to ensure that we preserve
-// 	// branch context via the stack in each case. "Local" backtracking
-// 	// doesn't require this but we do need it for "successful" partial
-// 	// parses that require us to backtrack to the beginning.
-
-// 	// if rule.GetType() == grammar.RULE_UNION {
-
-// 	// }
-
-// 	// TODO: Are we doing error handling correctly? Should we be checking
-// 	// for fatal errors, e.g. on a sub-match here?
-
-// 	if rule.GetType() == grammar.RULE_ATMOSTONE {
-// 		atMostOneRule := rule.(*grammar.MDAtMostOneRule)
-// 		atMostOneNodeIdx, err := ctx.ParseTree.AddChild(ctx.ParentIndex, ctx.TokenIndex, rule)
-// 		if err != nil {
-// 			ctx.AddError(err)
-// 			return false
-// 		}
-
-// 		// TODO: modify behavior based on grammar context
-// 		// TODO: update main parse method to respect stack & set grammar context
-// 		origTokenIdx := ctx.TokenIndex
-// 		origParentIdx := ctx.ParentIndex
-// 		ctx.ParentIndex = atMostOneNodeIdx
-// 		matched := tryMatchRuleR(atMostOneRule.Term, tokens, ctx)
-
-// 		var stackItem *mdAtMostOneRuleContext
-// 		if matched {
-// 			stackItem = &mdAtMostOneRuleContext{
-// 				Rule:         atMostOneRule,
-// 				LastConsumed: 1,
-// 				TokenIndex:   origTokenIdx,
-// 			}
-// 		} else {
-// 			stackItem = &mdAtMostOneRuleContext{
-// 				Rule:         atMostOneRule,
-// 				LastConsumed: 0,
-// 				TokenIndex:   origTokenIdx,
-// 			}
-// 		}
-// 		ctx.Stack.Push(stackItem)
-// 		ctx.ParentIndex = origParentIdx
-// 		return true
-// 	}
-
-// 	// if rule.GetType() == grammar.RULE_ZEROPLUS {
-
-// 	// }
-
-// 	return false
-// }

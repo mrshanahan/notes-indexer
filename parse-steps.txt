@@ -1,0 +1,158 @@
+1. Try parse rule using current context
+    o Compound rule?
+        + Set basic value
+        + Return context with context set to try first term
+    o Successful?
+        + Update parent based on current:
+            - If parent is:
+                o Union: add as child, push onto grammar stack, & goto parent
+                o Product: add as child, push onto grammar stack, & try to advance; if done, goto parent & repeat
+                o Sequence ({m,n}/?/*/+): add as child, push onto grammar stack, & try to advance; if done, goto parent & repeat
+                o Nil: done
+            - Return next context
+    o Unsuccessful?
+        + Can context be advanced? (e.g. moved to next term or 1 less occurrence)
+            - YES: return advanced context
+            - NO: return nil
+2. Check received value
+    o Nil:
+        + Are we at the end?
+            - YES: build instance tree from parse tree & return (tree, nil)
+            - NO: try to pop off grammar stack:
+                o Value - Reset context to that value & retry
+                o No value - return (nil, err)
+    o Non-nil: continue with new context
+
+
+Resetting context:
+- Clear all sibling/child nodes in tree
+- Reset token index
+
+
+
+
+
+
+
+Tree structures:
+- Rule tree
+- Rule tree context (i.e. which have been visited, how many consumed)
+- Final parsing tree (i.e. what is the actual final shape)
+
+Currently these all have different representations:
+- Rule tree -> MDGrammarRule
+- Rule tree context -> MDGrammarRuleContext[Cursor]
+- Final parsing tree -> parseTree
+
+Can we combine at least the last two?
+- Rule tree -> MDGrammarRule (makes sense as this is parsed from the rules definition; keep separate)
+- Rule tree parsing context:
+
+    Node common properties:
+        MDGrammarRuleParsingContext:
+            Rule grammar.MDProductRule
+            Parent MDGrammarRuleParsingContext
+            TokenIndex int = -1
+            Visited bool = false
+    
+    Example product rule node:
+        mdProductRuleParsingContext:
+            MDGrammarRuleParsingContext
+            ParsedTerms []MDGrammarRuleParsingContext = []
+            LastTermParsed int = -1
+
+    Example union rule node:
+        mdUnionRuleParsingContext:
+            MDGrammarRuleParsingContext
+            ParsedTerm MDGrammarRuleParsingContext
+            LastTermParsed int = -1
+            TermToParse int = 0
+
+    Example token rule node:
+        mdTokenRuleParsingContext:
+            MDGrammarRuleParsingContext
+
+    func (ctx *mdUnionRuleParsingContext) Advance() bool {
+        // do the thing
+        if ctx.TermToParse >= len(ctx.Rule.Terms)-1 {
+            return false
+        }
+        ctx.LastTermParsed = -1
+        ctx.ParsedTerm = nil
+        ctx.TermToParse += 1
+        return true
+    }
+
+    func (cursor MDGrammarRuleParsingCursor) ResetTo(ctx MDGrammarRuleParsingContext) {
+        prev := ctx
+        cur := ctx.Parent
+        for cur != nil {
+            switch (cur.Rule.GetType()) {
+            case grammar.RULE_PRODUCT:
+                prodRule := cur.(*mdProductRuleParsingContext)
+                foundIdx := -1
+                for i, t := range prodRule.ParsedTerms {
+                    if t == ctx {
+                        foundIdx = i
+                        break
+                    }
+                }
+                if foundIdx < 0 {
+                    panic("invalid parsing context")
+                }
+                prodRule.ParsedTerms = prodRule.ParsedTerms[:foundIdx+1]
+            case grammar.RULE_ZEROORMORE,
+                grammar.RULE_ONEORMORE,
+                grammar.RULE_ATMOSTONE,
+                grammar.RULE_CUSTOMREPEAT:
+                repeatRule := cur.(*mdRepeatRuleParsingContext)
+                foundIdx := -1
+                for i, t := range repeatRule.ParsedTerms {
+                    // NB: Have to compare t & ctx rather than t.Rule & ctx.Rule b/c
+                    // the rule will be the same across all parsed terms
+                    if t == ctx {
+                        foundIdx = i
+                        break
+                    }
+                }
+                if foundIdx < 0 {
+                    panic("invalid parsing context")
+                }
+                repeatRule.ParsedTerms = repeatRule.ParsedTerms[:foundIdx+1]
+            default:
+                // pass, nothing else to do here
+            }
+            prev = cur
+            cur = cur.Parent
+        }
+    }
+
+    func Parse() {
+        // ...
+
+        continue := false
+        for !continue && stack.Peek() {
+            newCurrent := stack.Pop()
+            if advanced := newCurrent.Advance(); advanced {
+                cursor.ResetTo(newCurrent)
+                continue = true
+            }
+        }
+        if !continue {
+            return ctx.GetError()
+        }
+
+        // ...
+    }
+
+        
+
+    Implementation of Reset() for union:
+        func (c *mdUnionRuleParsingContext) Reset() {
+            c.
+        }
+        switch (current.Rule.GetType()) {
+        case grammar.RULE_UNION:
+            unionCtx := current.(*mdUnionRuleParsingContext)
+            unionCtx.
+        }

@@ -37,3 +37,12 @@ func Except[T comparable](xs []T, rm T) []T {
 	}
 	return ys
 }
+
+func All[T any](xs []T, f func(T) bool) bool {
+	for _, x := range xs {
+		if !f(x) {
+			return false
+		}
+	}
+	return true
+}

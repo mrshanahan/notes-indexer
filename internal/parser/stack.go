@@ -31,9 +31,9 @@ func (s *Stack[T]) Pop() (*T, error) {
 	return &s.items[cur], nil
 }
 
-func newRuleContextNodeStack() *Stack[*MDGrammarRuleContextCursorNode] {
-	return &Stack[*MDGrammarRuleContextCursorNode]{
-		items: []*MDGrammarRuleContextCursorNode{},
+func NewStack[T any]() *Stack[T] {
+	return &Stack[T]{
+		items: []T{},
 		head:  -1,
 	}
 }
