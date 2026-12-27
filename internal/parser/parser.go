@@ -177,15 +177,13 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 			return nil, ctx.GetError()
 		}
 
-		if nextTokenIndex >= 0 && !cursor.HasNext() {
-			// Matched and we're done
-			remainingTokens := tokens[nextTokenIndex:]
-			if len(remainingTokens) > 0 {
-				ctx.AddError(fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(remainingTokens), remainingTokens))
-			}
+		parsed := nextTokenIndex >= 0
+		allRulesConsumed := !cursor.HasNext()
+		allTokensConsumed := parsed && len(tokens[nextTokenIndex:]) == 0
+
+		if allRulesConsumed && allTokensConsumed { // successful, complete parse
 			return cursor.GetRuleInstanceTree(), ctx.GetError()
-		} else if nextTokenIndex >= 0 {
-			// Matched and we're not done yet
+		} else if parsed && !allRulesConsumed && !allTokensConsumed { // in-progress parse
 			more, err := cursor.Next(nextTokenIndex)
 			if err != nil {
 				ctx.AddError(err)
@@ -194,16 +192,19 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 			if !more {
 				panic("unexpected result - expected more cursor entires if cursor.HasNext() but instead none")
 			}
-		} else {
-			// No match - pop off rules stack and attempt to advance them.
-			// If no previous state can be advanced and we run out of rules
-			// then we have exhausted our options & have no match.
+		} else { // unsuccessful parse - either failed or partial
 			prev := cursor.PopRuleStack()
 			for prev != nil && !prev.Advance() {
 				prev = cursor.PopRuleStack()
 			}
 			if prev == nil {
-				ctx.AddError(fmt.Errorf("no match"))
+				if parsed && !allTokensConsumed {
+					remainingTokens := tokens[nextTokenIndex:]
+					ctx.AddError(fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(remainingTokens), remainingTokens))
+				} else {
+					ctx.AddError(fmt.Errorf("no match"))
+				}
+
 				return nil, ctx.GetError()
 			}
 			cursor.ResetTo(prev)

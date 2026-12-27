@@ -22,7 +22,69 @@ func TestParse_Isolated(t *testing.T) {
 		tokens         []MDToken
 		expectedOutput MDGrammarRuleInstance
 		expectedError  error
-	}{}
+	}{
+		{
+			"union-rule-backtrack-partial",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDUnionRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDProductRule{
+								Terms: []grammar.MDGrammarRule{
+									&grammar.MDTokenRule{TokenType: "bloop_token"},
+									&grammar.MDTokenRule{TokenType: "blam_token"},
+								},
+							},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"blam_token"},
+			},
+			&MDUnionRuleInstance{
+				Rule: &grammar.MDUnionRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDTokenRule{TokenType: "bloop_token"},
+						&grammar.MDProductRule{
+							Terms: []grammar.MDGrammarRule{
+								&grammar.MDTokenRule{TokenType: "bloop_token"},
+								&grammar.MDTokenRule{TokenType: "blam_token"},
+							},
+						},
+					},
+				},
+				MatchingTermIndex: 1,
+				MatchingTerm: &MDProductRuleInstance{
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDTokenRule{TokenType: "bloop_token"},
+							&grammar.MDTokenRule{TokenType: "blam_token"},
+						},
+					},
+					Terms: []MDGrammarRuleInstance{
+						&MDTokenRuleInstance{
+							Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+							TokenType:  "bloop_token",
+							TokenIndex: 0,
+						},
+						&MDTokenRuleInstance{
+							Rule:       &grammar.MDTokenRule{TokenType: "blam_token"},
+							TokenType:  "blam_token",
+							TokenIndex: 1,
+						},
+					},
+					TokenIndex: 0,
+				},
+				TokenIndex: 0,
+			},
+			nil,
+		},
+	}
 	for _, test := range tests {
 		t.Run(test.name, func(s *testing.T) {
 			actualOutput, actualError := Parse(test.rules, test.tokens)
@@ -616,6 +678,99 @@ func TestParse(t *testing.T) {
 				TokenIndex: 0,
 			},
 			fmt.Errorf("parsed partial input; 1 tokens remaining after parsing: %v", []MDToken{mdTestToken{"blorp_token"}}),
+		},
+		{
+			"union-rule-backtrack",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDUnionRule{
+								Terms: []grammar.MDGrammarRule{
+									&grammar.MDTokenRule{TokenType: "bloop_token"},
+									&grammar.MDProductRule{
+										Terms: []grammar.MDGrammarRule{
+											&grammar.MDTokenRule{TokenType: "bloop_token"},
+											&grammar.MDTokenRule{TokenType: "bar_token"},
+										},
+									},
+								},
+							},
+							&grammar.MDTokenRule{TokenType: "blip_token"},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bar_token"},
+				mdTestToken{"blip_token"},
+			},
+			&MDProductRuleInstance{
+				Rule: &grammar.MDProductRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDUnionRule{
+							Terms: []grammar.MDGrammarRule{
+								&grammar.MDTokenRule{TokenType: "bloop_token"},
+								&grammar.MDProductRule{
+									Terms: []grammar.MDGrammarRule{
+										&grammar.MDTokenRule{TokenType: "bloop_token"},
+										&grammar.MDTokenRule{TokenType: "bar_token"},
+									},
+								},
+							},
+						},
+						&grammar.MDTokenRule{TokenType: "blip_token"},
+					},
+				},
+				Terms: []MDGrammarRuleInstance{
+					&MDUnionRuleInstance{
+						Rule: &grammar.MDUnionRule{
+							Terms: []grammar.MDGrammarRule{
+								&grammar.MDTokenRule{TokenType: "bloop_token"},
+								&grammar.MDProductRule{
+									Terms: []grammar.MDGrammarRule{
+										&grammar.MDTokenRule{TokenType: "bloop_token"},
+										&grammar.MDTokenRule{TokenType: "bar_token"},
+									},
+								},
+							},
+						},
+						MatchingTermIndex: 1,
+						MatchingTerm: &MDProductRuleInstance{
+							Rule: &grammar.MDProductRule{
+								Terms: []grammar.MDGrammarRule{
+									&grammar.MDTokenRule{TokenType: "bloop_token"},
+									&grammar.MDTokenRule{TokenType: "bar_token"},
+								},
+							},
+							Terms: []MDGrammarRuleInstance{
+								&MDTokenRuleInstance{
+									Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+									TokenType:  "bloop_token",
+									TokenIndex: 0,
+								},
+								&MDTokenRuleInstance{
+									Rule:       &grammar.MDTokenRule{TokenType: "bar_token"},
+									TokenType:  "bar_token",
+									TokenIndex: 1,
+								},
+							},
+							TokenIndex: 0,
+						},
+						TokenIndex: 0,
+					},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "blip_token"},
+						TokenType:  "blip_token",
+						TokenIndex: 2,
+					},
+				},
+				TokenIndex: 0,
+			},
+			nil,
 		},
 		// TODO: Another recursive descent backtracking test attempting to re-parse if
 		// we only get a partial parse. E.g. /bloop? | bloop*/ should fully parse "bloop bloop".

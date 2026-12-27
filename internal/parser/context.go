@@ -119,6 +119,7 @@ func (ctx *mdUnionRuleParsingContext) GetIsParsed() bool {
 }
 
 func (ctx *mdUnionRuleParsingContext) Advance() bool {
+	ctx.IsParsed = false
 	ctx.ParsedTerm = nil
 	ctx.TermToParse += 1
 	more := ctx.TermToParse <= len(ctx.Rule.Terms)-1
@@ -382,11 +383,10 @@ type MDGrammarRuleContextCursor interface {
 }
 
 type mdGrammarRuleContextCursor struct {
-	root       MDGrammarRuleParsingContext
-	current    MDGrammarRuleParsingContext
-	rules      map[string]grammar.MDGrammarRuleDef
-	tokenIndex int
-	stack      *Stack[MDGrammarRuleParsingContext]
+	root    MDGrammarRuleParsingContext
+	current MDGrammarRuleParsingContext
+	rules   map[string]grammar.MDGrammarRuleDef
+	stack   *Stack[MDGrammarRuleParsingContext]
 }
 
 func (c *mdGrammarRuleContextCursor) Current() MDGrammarRuleParsingContext {
@@ -420,11 +420,12 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 				} else {
 					return false, nil
 				}
+			} else {
+				newCtx := newParsingContext(refRuleCtx.ReferencedRule, refRuleCtx, tokenIndex)
+				refRuleCtx.ParsedRule = newCtx
+				c.current = newCtx
+				return true, nil
 			}
-			newCtx := newParsingContext(refRuleCtx.ReferencedRule, refRuleCtx, tokenIndex)
-			refRuleCtx.ParsedRule = newCtx
-			c.current = newCtx
-			return true, nil
 		case grammar.RULE_PRODUCT:
 			prodRuleCtx := cur.(*mdProductRuleParsingContext)
 			if prodRuleCtx.IsParsed {
@@ -434,11 +435,12 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 				} else {
 					return false, nil
 				}
+			} else {
+				newCtx := newParsingContext(prodRuleCtx.Rule.Terms[prodRuleCtx.TermToParse], prodRuleCtx, tokenIndex)
+				prodRuleCtx.ParsedTerms = append(prodRuleCtx.ParsedTerms, newCtx)
+				c.current = newCtx
+				return true, nil
 			}
-			newCtx := newParsingContext(prodRuleCtx.Rule.Terms[prodRuleCtx.TermToParse], prodRuleCtx, tokenIndex)
-			prodRuleCtx.ParsedTerms = append(prodRuleCtx.ParsedTerms, newCtx)
-			c.current = newCtx
-			return true, nil
 		case grammar.RULE_UNION:
 			unionRuleCtx := cur.(*mdUnionRuleParsingContext)
 			if unionRuleCtx.IsParsed {
@@ -447,15 +449,16 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 				}
 				cur = unionRuleCtx.Parent
 				c.current = cur
+			} else {
+				if unionRuleCtx.TermToParse > len(unionRuleCtx.Rule.Terms)-1 {
+					return false, nil
+				}
+				newCtx := newParsingContext(unionRuleCtx.Rule.Terms[unionRuleCtx.TermToParse], unionRuleCtx, tokenIndex)
+				unionRuleCtx.ParsedTerm = newCtx
+				c.stack.Push(unionRuleCtx) //
+				c.current = newCtx
+				return true, nil
 			}
-			if unionRuleCtx.TermToParse > len(unionRuleCtx.Rule.Terms)-1 {
-				return false, nil
-			}
-			newCtx := newParsingContext(unionRuleCtx.Rule.Terms[unionRuleCtx.TermToParse], unionRuleCtx, tokenIndex)
-			unionRuleCtx.ParsedTerm = newCtx
-			c.stack.Push(unionRuleCtx) //
-			c.current = newCtx
-			return true, nil
 		default:
 			panic(fmt.Sprintf("unsupported type: %v", cur.GetRule().GetType()))
 		}
@@ -535,7 +538,12 @@ func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContex
 			if foundIdx < 0 {
 				panic("invalid parsing context")
 			}
+			prodRuleCtx.IsParsed = false
 			prodRuleCtx.ParsedTerms = prodRuleCtx.ParsedTerms[:foundIdx+1]
+			prodRuleCtx.TermToParse = foundIdx
+		case grammar.RULE_UNION:
+			// TODO: Nothing to do here? Union is a bit different in
+			// that we break the parent-child relationship.
 		case grammar.RULE_ZEROPLUS,
 			grammar.RULE_ONEPLUS,
 			grammar.RULE_ATMOSTONE,
@@ -553,9 +561,14 @@ func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContex
 			if foundIdx < 0 {
 				panic("invalid parsing context")
 			}
+			repeatRuleCtx.IsParsed = false // TODO: Is this correct?
 			repeatRuleCtx.ParsedTerms = repeatRuleCtx.ParsedTerms[:foundIdx+1]
+		case grammar.RULE_REF:
+			refRuleCtx := cur.(*mdRefRuleParsingContext)
+			refRuleCtx.IsParsed = false
 		default:
-			// pass, nothing else to do here
+			leafRuleCtx := cur.(*mdLeafRuleParsingContext)
+			leafRuleCtx.IsParsed = false // Shouldn't matter but do it anyway
 		}
 		cur = cur.GetParent()
 	}
