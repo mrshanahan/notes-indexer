@@ -198,13 +198,7 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 				prev = cursor.PopRuleStack()
 			}
 			if prev == nil {
-				if parsed && !allTokensConsumed {
-					remainingTokens := tokens[nextTokenIndex:]
-					ctx.AddError(fmt.Errorf("parsed partial input; %d tokens remaining after parsing: %v", len(remainingTokens), remainingTokens))
-				} else {
-					ctx.AddError(fmt.Errorf("no match"))
-				}
-
+				ctx.AddError(fmt.Errorf("no match"))
 				return nil, ctx.GetError()
 			}
 			cursor.ResetTo(prev)
