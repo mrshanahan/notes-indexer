@@ -15,10 +15,10 @@ type MDGrammarRuleParsingContext interface {
 	GetParent() MDGrammarRuleParsingContext
 	GetRule() grammar.MDGrammarRule
 	MarkParsed()
-	MarkFailed()
+	MarkFailed() bool
 	GetIsParsed() bool
 	Advance() bool
-	AddChild(child MDGrammarRuleParsingContext)
+	ShouldParseEmpty() bool
 }
 
 type mdGrammarRuleParsingContext struct {
@@ -57,12 +57,13 @@ func (ctx *mdProductRuleParsingContext) MarkParsed() {
 	}
 }
 
-func (ctx *mdProductRuleParsingContext) MarkFailed() {
+func (ctx *mdProductRuleParsingContext) MarkFailed() bool {
 	// TODO: Truncate parsed terms here?
 	ctx.IsParsed = false
 	if ctx.Parent != nil {
-		ctx.Parent.MarkFailed()
+		return ctx.Parent.MarkFailed()
 	}
+	return false
 }
 
 func (ctx *mdProductRuleParsingContext) GetIsParsed() bool {
@@ -73,9 +74,8 @@ func (ctx *mdProductRuleParsingContext) Advance() bool {
 	panic("should never call Advance() on a product rule parsing context")
 }
 
-func (ctx *mdProductRuleParsingContext) AddChild(child MDGrammarRuleParsingContext) {
-	ctx.ParsedTerms = append(ctx.ParsedTerms, child)
-	ctx.TermToParse += 1
+func (ctx *mdProductRuleParsingContext) ShouldParseEmpty() bool {
+	panic("should never call ShouldParseempty() on a product rule parsing context")
 }
 
 type mdUnionRuleParsingContext struct {
@@ -105,13 +105,14 @@ func (ctx *mdUnionRuleParsingContext) MarkParsed() {
 	}
 }
 
-func (ctx *mdUnionRuleParsingContext) MarkFailed() {
+func (ctx *mdUnionRuleParsingContext) MarkFailed() bool {
 	// We do not advance the context here - we do that via Advance()
 	ctx.IsParsed = false
 	ctx.ParsedTerm = nil
 	if ctx.Parent != nil {
-		ctx.Parent.MarkFailed()
+		return ctx.Parent.MarkFailed()
 	}
+	return false
 }
 
 func (ctx *mdUnionRuleParsingContext) GetIsParsed() bool {
@@ -126,15 +127,42 @@ func (ctx *mdUnionRuleParsingContext) Advance() bool {
 	return more
 }
 
-func (ctx *mdUnionRuleParsingContext) AddChild(child MDGrammarRuleParsingContext) {
-	ctx.ParsedTerm = child
+func (ctx *mdUnionRuleParsingContext) ShouldParseEmpty() bool {
+	panic("should never call ShouldParseEmpty() on a union rule parsing context")
 }
 
 type mdRepeatRuleParsingContext struct {
 	mdGrammarRuleParsingContext
-	Rule           grammar.MDGrammarRule
-	ParsedTerms    []MDGrammarRuleParsingContext
-	LastTermParsed int
+	Rule        grammar.MDGrammarRule
+	ParsedTerms []MDGrammarRuleParsingContext
+	TermToParse int
+	Ceiling     int
+}
+
+func getRepeatRange(ctx *mdRepeatRuleParsingContext) (int, int) {
+	var min, max int
+	switch ctx.Rule.GetType() {
+	case grammar.RULE_ATMOSTONE:
+		min = 0
+		max = 1
+	case grammar.RULE_ZEROPLUS:
+		min = 0
+		max = -1
+	case grammar.RULE_ONEPLUS:
+		min = 1
+		max = -1
+	case grammar.RULE_CUSTOMREPEAT:
+		customRepeatRule := ctx.Rule.(*grammar.MDCustomRepeatRule)
+		min = customRepeatRule.From
+		max = customRepeatRule.To
+	default:
+		panic(fmt.Sprintf("%v rule should not be in a repeat rule context", ctx.Rule.GetType()))
+	}
+
+	if ctx.Ceiling >= 0 {
+		max = ctx.Ceiling
+	}
+	return min, max
 }
 
 func (ctx *mdRepeatRuleParsingContext) GetTokenIndex() int {
@@ -150,58 +178,36 @@ func (ctx *mdRepeatRuleParsingContext) GetRule() grammar.MDGrammarRule {
 }
 
 func (ctx *mdRepeatRuleParsingContext) MarkParsed() {
-	ctx.LastTermParsed += 1
-	switch ctx.Rule.GetType() {
-	case grammar.RULE_ATMOSTONE, grammar.RULE_ZEROPLUS, grammar.RULE_ONEPLUS:
-		// TODO: Should we append a new child here?
-		// ctx.ParsedTerms = append(ctx.ParsedTerms, newParsingContext())
-	case grammar.RULE_CUSTOMREPEAT:
-		rule := ctx.Rule.(*grammar.MDCustomRepeatRule)
-		if ctx.LastTermParsed >= rule.To {
-			ctx.IsParsed = true
+	ctx.TermToParse += 1
+	_, max := getRepeatRange(ctx)
+	if max >= 0 && ctx.TermToParse > max-1 {
+		ctx.IsParsed = true
+		if ctx.Parent != nil {
 			ctx.Parent.MarkParsed()
 		}
-	default:
-		panic(fmt.Sprintf("%v rule should not be in a repeat rule context", ctx.Rule.GetType()))
 	}
 }
 
-func (ctx *mdRepeatRuleParsingContext) MarkFailed() {
-	switch ctx.Rule.GetType() {
-	case grammar.RULE_ATMOSTONE, grammar.RULE_ZEROPLUS:
-		ctx.ParsedTerms = ctx.ParsedTerms[:ctx.LastTermParsed+1]
+func (ctx *mdRepeatRuleParsingContext) MarkFailed() bool {
+	// Different from other cases - if we fail to parse a child term
+	// but we are at or above the minimum number of terms to parse for
+	// the parent repeat rule, then it has been successfully parsed.
+
+	min, _ := getRepeatRange(ctx)
+	if ctx.TermToParse > min-1 {
+		// Need to truncate failed parse
+		ctx.ParsedTerms = ctx.ParsedTerms[:ctx.TermToParse]
 		ctx.IsParsed = true
-	case grammar.RULE_ONEPLUS:
-		if ctx.LastTermParsed < 0 {
-			ctx.ParsedTerms = []MDGrammarRuleParsingContext{}
-			ctx.IsParsed = false
-			if ctx.Parent != nil {
-				ctx.Parent.MarkFailed()
-			}
-		} else {
-			ctx.ParsedTerms = ctx.ParsedTerms[:ctx.LastTermParsed+1]
-			ctx.IsParsed = true
-			if ctx.Parent != nil {
-				ctx.Parent.MarkParsed()
-			}
+		if ctx.Parent != nil {
+			ctx.Parent.MarkParsed()
 		}
-	case grammar.RULE_CUSTOMREPEAT:
-		rule := ctx.Rule.(*grammar.MDCustomRepeatRule)
-		if ctx.LastTermParsed < rule.From-1 {
-			ctx.ParsedTerms = []MDGrammarRuleParsingContext{}
-			ctx.IsParsed = false
-			if ctx.Parent != nil {
-				ctx.Parent.MarkFailed()
-			}
-		} else {
-			ctx.ParsedTerms = ctx.ParsedTerms[:ctx.LastTermParsed+1]
-			ctx.IsParsed = true
-			if ctx.Parent != nil {
-				ctx.Parent.MarkParsed()
-			}
+		return true
+	} else {
+		ctx.IsParsed = false
+		if ctx.Parent != nil {
+			return ctx.Parent.MarkFailed()
 		}
-	default:
-		panic(fmt.Sprintf("%v rule should not be in a repeat rule context", ctx.Rule.GetType()))
+		return false
 	}
 }
 
@@ -210,30 +216,19 @@ func (ctx *mdRepeatRuleParsingContext) GetIsParsed() bool {
 }
 
 func (ctx *mdRepeatRuleParsingContext) Advance() bool {
-	var min int
-	switch ctx.Rule.GetType() {
-	case grammar.RULE_ATMOSTONE, grammar.RULE_ZEROPLUS:
-		min = 0
-	case grammar.RULE_ONEPLUS:
-		min = 1
-	case grammar.RULE_CUSTOMREPEAT:
-		customRepeatRule := ctx.Rule.(*grammar.MDCustomRepeatRule)
-		min = customRepeatRule.From
-	default:
-		panic(fmt.Sprintf("invalid rule for repeat parsing context: %v", ctx.Rule.GetType()))
-	}
-	if ctx.LastTermParsed <= min {
+	min, _ := getRepeatRange(ctx)
+	if ctx.TermToParse <= min {
 		return false
 	}
-	// TODO: Are these correct?
-	ctx.LastTermParsed -= 1
-	ctx.ParsedTerms = ctx.ParsedTerms[:ctx.LastTermParsed+1]
+	ctx.IsParsed = false
+	ctx.TermToParse -= 1
+	ctx.Ceiling = ctx.TermToParse
+	ctx.ParsedTerms = ctx.ParsedTerms[:ctx.TermToParse]
 	return true
 }
 
-func (ctx *mdRepeatRuleParsingContext) AddChild(child MDGrammarRuleParsingContext) {
-	ctx.ParsedTerms = append(ctx.ParsedTerms, child)
-	ctx.LastTermParsed += 1
+func (ctx *mdRepeatRuleParsingContext) ShouldParseEmpty() bool {
+	return ctx.Ceiling == 0
 }
 
 type mdRefRuleParsingContext struct {
@@ -263,21 +258,21 @@ func (ctx *mdRefRuleParsingContext) MarkParsed() {
 	ctx.IsParsed = true
 }
 
-func (ctx *mdRefRuleParsingContext) MarkFailed() {
+func (ctx *mdRefRuleParsingContext) MarkFailed() bool {
 	ctx.ParsedRule = nil
 	ctx.IsParsed = false
 	if ctx.Parent != nil {
-		ctx.Parent.MarkFailed()
+		return ctx.Parent.MarkFailed()
 	}
+	return false
 }
 
 func (ctx *mdRefRuleParsingContext) Advance() bool {
 	panic("should never call Advance() on a ref rule parsing context")
 }
 
-func (ctx *mdRefRuleParsingContext) AddChild(child MDGrammarRuleParsingContext) {
-	// TODO: panic if non-nil?
-	ctx.ParsedRule = child
+func (ctx *mdRefRuleParsingContext) ShouldParseEmpty() bool {
+	panic("should never call ShouldParseEmpty() on a ref rule parsing context")
 }
 
 type mdLeafRuleParsingContext struct {
@@ -304,11 +299,12 @@ func (ctx *mdLeafRuleParsingContext) MarkParsed() {
 	}
 }
 
-func (ctx *mdLeafRuleParsingContext) MarkFailed() {
+func (ctx *mdLeafRuleParsingContext) MarkFailed() bool {
 	ctx.IsParsed = false
 	if ctx.Parent != nil {
-		ctx.Parent.MarkFailed()
+		return ctx.Parent.MarkFailed()
 	}
+	return false
 }
 
 func (ctx *mdLeafRuleParsingContext) GetIsParsed() bool {
@@ -319,8 +315,8 @@ func (ctx *mdLeafRuleParsingContext) Advance() bool {
 	panic("should never call Advance() on a leaf rule parsing context")
 }
 
-func (ctx *mdLeafRuleParsingContext) AddChild(child MDGrammarRuleParsingContext) {
-	panic("cannot add child to leaf rule")
+func (ctx *mdLeafRuleParsingContext) ShouldParseEmpty() bool {
+	panic("should never call ShouldParseEmpty() on a leaf rule parsing context")
 }
 
 func defaultParsingContext(parent MDGrammarRuleParsingContext, tokenIndex int) mdGrammarRuleParsingContext {
@@ -339,7 +335,6 @@ func newParsingContext(rule grammar.MDGrammarRule, parent MDGrammarRuleParsingCo
 			Rule:                        rule.(*grammar.MDProductRule),
 			ParsedTerms:                 []MDGrammarRuleParsingContext{},
 			TermToParse:                 0,
-			// LastTermParsed:              -1,
 		}
 	case grammar.RULE_UNION:
 		return &mdUnionRuleParsingContext{
@@ -347,7 +342,6 @@ func newParsingContext(rule grammar.MDGrammarRule, parent MDGrammarRuleParsingCo
 			Rule:                        rule.(*grammar.MDUnionRule),
 			ParsedTerm:                  nil,
 			TermToParse:                 0,
-			// LastTermParsed:              -1,
 		}
 	case grammar.RULE_ONEPLUS,
 		grammar.RULE_ZEROPLUS,
@@ -357,7 +351,8 @@ func newParsingContext(rule grammar.MDGrammarRule, parent MDGrammarRuleParsingCo
 			mdGrammarRuleParsingContext: defaultParsingContext(parent, tokenIndex),
 			Rule:                        rule,
 			ParsedTerms:                 []MDGrammarRuleParsingContext{},
-			LastTermParsed:              -1,
+			TermToParse:                 0,
+			Ceiling:                     -1,
 		}
 	case grammar.RULE_REF:
 		return &mdRefRuleParsingContext{
@@ -398,10 +393,6 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 	for cur != nil {
 		switch cur.GetRule().GetType() {
 		case grammar.RULE_TOKEN,
-			grammar.RULE_ATMOSTONE,
-			grammar.RULE_CUSTOMREPEAT,
-			grammar.RULE_ONEPLUS,
-			grammar.RULE_ZEROPLUS,
 			grammar.RULE_LITERAL,
 			grammar.RULE_FUNC_REF:
 			p := cur.GetParent()
@@ -459,6 +450,42 @@ func (c *mdGrammarRuleContextCursor) Next(tokenIndex int) (bool, error) {
 				c.current = newCtx
 				return true, nil
 			}
+		case grammar.RULE_ATMOSTONE,
+			grammar.RULE_ZEROPLUS,
+			grammar.RULE_ONEPLUS,
+			grammar.RULE_CUSTOMREPEAT:
+			repeatRuleCtx := cur.(*mdRepeatRuleParsingContext)
+			if repeatRuleCtx.IsParsed {
+				if repeatRuleCtx.Parent == nil {
+					return false, nil
+				}
+				cur = repeatRuleCtx.Parent
+				c.current = cur
+			} else {
+				_, max := getRepeatRange(repeatRuleCtx)
+				if max >= 0 && repeatRuleCtx.TermToParse > max {
+					return false, nil
+				}
+				// TODO: Move this out or make it a bit clearer
+				var childRule grammar.MDGrammarRule
+				switch repeatRuleCtx.Rule.GetType() {
+				case grammar.RULE_ATMOSTONE:
+					childRule = repeatRuleCtx.Rule.(*grammar.MDAtMostOneRule).Term
+				case grammar.RULE_ZEROPLUS:
+					childRule = repeatRuleCtx.Rule.(*grammar.MDZeroPlusRule).Term
+				case grammar.RULE_ONEPLUS:
+					childRule = repeatRuleCtx.Rule.(*grammar.MDOnePlusRule).Term
+				case grammar.RULE_CUSTOMREPEAT:
+					childRule = repeatRuleCtx.Rule.(*grammar.MDCustomRepeatRule).Term
+				default:
+					panic(fmt.Sprintf("unexpected rule type in repeat rule context: %v", repeatRuleCtx.Rule.GetType()))
+				}
+				newCtx := newParsingContext(childRule, repeatRuleCtx, tokenIndex)
+				repeatRuleCtx.ParsedTerms = append(repeatRuleCtx.ParsedTerms, newCtx)
+				c.stack.Push(repeatRuleCtx)
+				c.current = newCtx
+				return true, nil
+			}
 		default:
 			panic(fmt.Sprintf("unsupported type: %v", cur.GetRule().GetType()))
 		}
@@ -471,10 +498,6 @@ func (c *mdGrammarRuleContextCursor) HasNext() bool {
 	for cur != nil {
 		switch cur.GetRule().GetType() {
 		case grammar.RULE_TOKEN,
-			grammar.RULE_ATMOSTONE,
-			grammar.RULE_CUSTOMREPEAT,
-			grammar.RULE_ONEPLUS,
-			grammar.RULE_ZEROPLUS,
 			grammar.RULE_LITERAL,
 			grammar.RULE_FUNC_REF:
 			if cur.GetParent() == nil {
@@ -509,7 +532,26 @@ func (c *mdGrammarRuleContextCursor) HasNext() bool {
 				}
 				cur = unionRuleCtx.Parent
 			} else {
+				// TODO: Is this correct? Should we just return true? Or condition it on the
+				// parent further?
 				return unionRuleCtx.TermToParse <= len(unionRuleCtx.Rule.Terms)-1
+			}
+		case grammar.RULE_ATMOSTONE,
+			grammar.RULE_ZEROPLUS,
+			grammar.RULE_ONEPLUS,
+			grammar.RULE_CUSTOMREPEAT:
+			repeatRuleCtx := cur.(*mdRepeatRuleParsingContext)
+			if repeatRuleCtx.IsParsed {
+				if repeatRuleCtx.Parent == nil {
+					return false
+				}
+				cur = repeatRuleCtx.Parent
+			} else {
+				_, max := getRepeatRange(repeatRuleCtx)
+				if max >= 0 && repeatRuleCtx.TermToParse > max-1 {
+					return false
+				}
+				return true
 			}
 		default:
 			panic(fmt.Sprintf("unsupported type: %v", cur.GetRule().GetType()))
@@ -551,8 +593,6 @@ func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContex
 			repeatRuleCtx := cur.(*mdRepeatRuleParsingContext)
 			foundIdx := -1
 			for i, t := range repeatRuleCtx.ParsedTerms {
-				// NB: Have to compare t & ctx rather than t.Rule & ctx.Rule b/c
-				// the rule will be the same across all parsed terms
 				if t == ctx {
 					foundIdx = i
 					break
@@ -561,8 +601,9 @@ func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContex
 			if foundIdx < 0 {
 				panic("invalid parsing context")
 			}
-			repeatRuleCtx.IsParsed = false // TODO: Is this correct?
+			repeatRuleCtx.IsParsed = false
 			repeatRuleCtx.ParsedTerms = repeatRuleCtx.ParsedTerms[:foundIdx+1]
+			repeatRuleCtx.TermToParse = foundIdx
 		case grammar.RULE_REF:
 			refRuleCtx := cur.(*mdRefRuleParsingContext)
 			refRuleCtx.IsParsed = false

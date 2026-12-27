@@ -150,6 +150,16 @@ func TestParse(t *testing.T) {
 				mdTestToken{"bloop_token"},
 			},
 			&MDProductRuleInstance{
+				Rule: &grammar.MDProductRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDAtMostOneRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						&grammar.MDTokenRule{TokenType: "bloop_token"},
+					},
+				},
 				Terms: []MDGrammarRuleInstance{
 					&MDAtMostOneRuleInstance{
 						Rule: &grammar.MDAtMostOneRule{
