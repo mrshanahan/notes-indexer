@@ -196,7 +196,13 @@ func TestParse(t *testing.T) {
 			},
 			[]MDToken{},
 			&MDZeroPlusRuleInstance{
-				Terms: []MDGrammarRuleInstance{},
+				Rule: &grammar.MDZeroPlusRule{
+					Term: &grammar.MDTokenRule{
+						TokenType: "bloop_token",
+					},
+				},
+				Terms:      []MDGrammarRuleInstance{},
+				TokenIndex: 0,
 			},
 			nil,
 		},
@@ -217,11 +223,21 @@ func TestParse(t *testing.T) {
 				mdTestToken{"bloop_token"},
 			},
 			&MDZeroPlusRuleInstance{
-				Terms: []MDGrammarRuleInstance{
-					&MDTokenRuleInstance{
+				Rule: &grammar.MDZeroPlusRule{
+					Term: &grammar.MDTokenRule{
 						TokenType: "bloop_token",
 					},
 				},
+				Terms: []MDGrammarRuleInstance{
+					&MDTokenRuleInstance{
+						Rule: &grammar.MDTokenRule{
+							TokenType: "bloop_token",
+						},
+						TokenType:  "bloop_token",
+						TokenIndex: 0,
+					},
+				},
+				TokenIndex: 0,
 			},
 			nil,
 		},
@@ -246,23 +262,39 @@ func TestParse(t *testing.T) {
 				mdTestToken{"bloop_token"},
 			},
 			&MDZeroPlusRuleInstance{
-				Terms: []MDGrammarRuleInstance{
-					&MDTokenRuleInstance{
-						TokenType: "bloop_token",
-					},
-					&MDTokenRuleInstance{
-						TokenType: "bloop_token",
-					},
-					&MDTokenRuleInstance{
-						TokenType: "bloop_token",
-					},
-					&MDTokenRuleInstance{
-						TokenType: "bloop_token",
-					},
-					&MDTokenRuleInstance{
+				Rule: &grammar.MDZeroPlusRule{
+					Term: &grammar.MDTokenRule{
 						TokenType: "bloop_token",
 					},
 				},
+				Terms: []MDGrammarRuleInstance{
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 0,
+					},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 1,
+					},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 2,
+					},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 3,
+					},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 4,
+					},
+				},
+				TokenIndex: 0,
 			},
 			nil,
 		},
@@ -289,14 +321,39 @@ func TestParse(t *testing.T) {
 				mdTestToken{"bloop_token"},
 			},
 			&MDProductRuleInstance{
+				Rule: &grammar.MDProductRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDZeroPlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						&grammar.MDTokenRule{TokenType: "bloop_token"},
+					},
+				},
 				Terms: []MDGrammarRuleInstance{
 					&MDZeroPlusRuleInstance{
-						Terms: []MDGrammarRuleInstance{
-							&MDTokenRuleInstance{TokenType: "bloop_token"},
+						Rule: &grammar.MDZeroPlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
 						},
+						Terms: []MDGrammarRuleInstance{
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 0,
+							},
+						},
+						TokenIndex: 0,
 					},
-					&MDTokenRuleInstance{TokenType: "bloop_token"},
+					&MDTokenRuleInstance{
+						Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+						TokenType:  "bloop_token",
+						TokenIndex: 1,
+					},
 				},
+				TokenIndex: 0,
 			},
 			nil,
 		},

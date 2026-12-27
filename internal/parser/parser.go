@@ -217,11 +217,12 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 
 	rule := rpc.GetRule()
 	tokenIndex := rpc.GetTokenIndex()
+	endOfInput := tokenIndex == len(tokens)-1
 
 	if rule.GetType() == grammar.RULE_TOKEN {
 		tokenRule := rule.(*grammar.MDTokenRule)
 		if len(tokens) > tokenIndex && tokens[tokenIndex].GetGrammarName() == tokenRule.TokenType {
-			rpc.MarkParsed()
+			rpc.MarkParsed(endOfInput)
 			return tokenIndex + 1, true, nil
 		}
 
@@ -229,7 +230,7 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 		// causes a higher-level success, e.g. matching the rule /a*b/ on tokens [b]
 		// should cause an initial parse failure but a success for the a* rule. In that
 		// case we must continue parsing the next rule at the same token index.
-		consumed := rpc.MarkFailed()
+		consumed := rpc.MarkFailed(endOfInput)
 		if consumed {
 			return tokenIndex, true, nil
 		}
@@ -257,8 +258,16 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 	}
 
 	if rule.GetType() == grammar.RULE_ATMOSTONE {
-		if rpc.ShouldParseEmpty() {
-			rpc.MarkParsed()
+		if rpc.ShouldStopParsing() {
+			rpc.MarkParsed(endOfInput)
+			return tokenIndex, true, nil
+		}
+		return tokenIndex, false, nil
+	}
+
+	if rule.GetType() == grammar.RULE_ZEROPLUS {
+		if rpc.ShouldStopParsing() {
+			rpc.MarkParsed(endOfInput)
 			return tokenIndex, true, nil
 		}
 		return tokenIndex, false, nil
