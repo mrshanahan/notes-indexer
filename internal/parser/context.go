@@ -17,7 +17,7 @@ type MDGrammarRuleParsingContext interface {
 	MarkParsed(endOfInput bool)
 	MarkFailed(endOfInput bool) bool
 	GetIsParsed() bool
-	Advance() bool
+	RollBack() bool
 	ShouldStopParsing() bool
 }
 
@@ -71,8 +71,8 @@ func (ctx *mdProductRuleParsingContext) GetIsParsed() bool {
 	return ctx.IsParsed
 }
 
-func (ctx *mdProductRuleParsingContext) Advance() bool {
-	panic("should never call Advance() on a product rule parsing context")
+func (ctx *mdProductRuleParsingContext) RollBack() bool {
+	panic("should never call RollBack() on a product rule parsing context")
 }
 
 func (ctx *mdProductRuleParsingContext) ShouldStopParsing() bool {
@@ -107,7 +107,7 @@ func (ctx *mdUnionRuleParsingContext) MarkParsed(endOfInput bool) {
 }
 
 func (ctx *mdUnionRuleParsingContext) MarkFailed(endOfInput bool) bool {
-	// We do not advance the context here - we do that via Advance()
+	// We do not advance the context here - we do that via RollBack()
 	ctx.IsParsed = false
 	ctx.ParsedTerm = nil
 	if ctx.Parent != nil {
@@ -120,7 +120,7 @@ func (ctx *mdUnionRuleParsingContext) GetIsParsed() bool {
 	return ctx.IsParsed
 }
 
-func (ctx *mdUnionRuleParsingContext) Advance() bool {
+func (ctx *mdUnionRuleParsingContext) RollBack() bool {
 	ctx.IsParsed = false
 	ctx.ParsedTerm = nil
 	ctx.TermToParse += 1
@@ -216,7 +216,7 @@ func (ctx *mdRepeatRuleParsingContext) GetIsParsed() bool {
 	return ctx.IsParsed
 }
 
-func (ctx *mdRepeatRuleParsingContext) Advance() bool {
+func (ctx *mdRepeatRuleParsingContext) RollBack() bool {
 	min, _ := getRepeatRange(ctx)
 	if ctx.TermToParse <= min {
 		return false
@@ -268,8 +268,8 @@ func (ctx *mdRefRuleParsingContext) MarkFailed(endOfInput bool) bool {
 	return false
 }
 
-func (ctx *mdRefRuleParsingContext) Advance() bool {
-	panic("should never call Advance() on a ref rule parsing context")
+func (ctx *mdRefRuleParsingContext) RollBack() bool {
+	panic("should never call RollBack() on a ref rule parsing context")
 }
 
 func (ctx *mdRefRuleParsingContext) ShouldStopParsing() bool {
@@ -312,8 +312,8 @@ func (ctx *mdLeafRuleParsingContext) GetIsParsed() bool {
 	return ctx.IsParsed
 }
 
-func (ctx *mdLeafRuleParsingContext) Advance() bool {
-	panic("should never call Advance() on a leaf rule parsing context")
+func (ctx *mdLeafRuleParsingContext) RollBack() bool {
+	panic("should never call RollBack() on a leaf rule parsing context")
 }
 
 func (ctx *mdLeafRuleParsingContext) ShouldStopParsing() bool {
@@ -567,7 +567,7 @@ func (c *mdGrammarRuleContextCursor) HasNext() bool {
 }
 
 // Reset the parse context tree to the given context. The context itself should
-// be in the correct state (i.e. already have Advance() called), so this should
+// be in the correct state (i.e. already have RollBack() called), so this should
 // just walk up the tree & reset ancestor state to be as if we were just
 // starting to parse ctx at its given position.
 func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContext) {
@@ -656,10 +656,25 @@ func convertContextToInstanceR(ctx MDGrammarRuleParsingContext) MDGrammarRuleIns
 			}
 			terms[i] = convertContextToInstanceR(t)
 		}
-		atMostOneInst := &MDZeroPlusRuleInstance{
+		zeroPlusInst := &MDZeroPlusRuleInstance{
 			Rule:       zeroPlusCtx.Rule.(*grammar.MDZeroPlusRule),
 			Terms:      terms,
 			TokenIndex: zeroPlusCtx.StartTokenIndex,
+		}
+		return zeroPlusInst
+	case grammar.RULE_ONEPLUS:
+		onePlusCtx := ctx.(*mdRepeatRuleParsingContext)
+		terms := make([]MDGrammarRuleInstance, len(onePlusCtx.ParsedTerms))
+		for i, t := range onePlusCtx.ParsedTerms {
+			if !t.GetIsParsed() {
+				panic(fmt.Sprintf("invalid state - child of + not parsed: %v", t))
+			}
+			terms[i] = convertContextToInstanceR(t)
+		}
+		atMostOneInst := &MDOnePlusRuleInstance{
+			Rule:       onePlusCtx.Rule.(*grammar.MDOnePlusRule),
+			Terms:      terms,
+			TokenIndex: onePlusCtx.StartTokenIndex,
 		}
 		return atMostOneInst
 	// case grammar.RULE_CUSTOMREPEAT:
