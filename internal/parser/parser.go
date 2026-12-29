@@ -156,24 +156,15 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 		parsed := nextTokenIndex >= 0
 		allRulesConsumed := !cursor.HasNext()
 		allTokensConsumed := parsed && consumed && len(tokens[nextTokenIndex:]) == 0
+		unsuccessfulParse := !parsed ||
+			(!allRulesConsumed && allTokensConsumed) ||
+			(allRulesConsumed && !allTokensConsumed)
 
-		if allRulesConsumed && allTokensConsumed {
-			// successful, complete parse
-			return cursor.GetRuleInstanceTree(), ctx.GetError()
-		} else if parsed && !allRulesConsumed && !allTokensConsumed {
-			// in-progress parse
-			more, err := cursor.Next(nextTokenIndex)
-			if err != nil {
-				ctx.AddError(err)
-				return nil, ctx.GetError()
-			}
-			if !more {
-				panic("unexpected result - expected more cursor entires if cursor.HasNext() but instead none")
-			}
-		} else {
+		if unsuccessfulParse {
 			// unsuccessful parse - either failed (no match) or partial
 			// (consumed all tokens before running out of rules or vice
-			// versa)
+			// versa). If we can reset the cursor state we want to immediately
+			// try to advance via Next().
 			prev := cursor.PopRuleStack()
 			for prev != nil && !prev.RollBack() {
 				prev = cursor.PopRuleStack()
@@ -183,9 +174,31 @@ func Parse(rules map[string]grammar.MDGrammarRuleDef, tokens []MDToken) (MDGramm
 				return nil, ctx.GetError()
 			}
 			cursor.ResetTo(prev)
+			cur := cursor.Current()
+			nextTokenIndex = cur.GetStartTokenIndex() + cur.GetLength()
+			allRulesConsumed = !cursor.HasNext()
+		}
+
+		if allRulesConsumed && allTokensConsumed {
+			// successful, complete parse
+			return cursor.GetRuleInstanceTree(), ctx.GetError()
+		} else {
+			// in-progress parse
+			more, err := cursor.Next(nextTokenIndex)
+			if err != nil {
+				ctx.AddError(err)
+				return nil, ctx.GetError()
+			}
+			if more == allRulesConsumed {
+				panic("unexpected result - expected more cursor entries if cursor.HasNext() but instead none")
+			}
 		}
 	}
 }
+
+// TODO: Store token length instead of current index. The GetTokenIndex()+1 above doesn't work
+// on empty sequences. Specifically, a 1-token sequence will have Start/Current = x, but so will
+// an empty sequence, so we need to say GetTokenIndex() + GetLength() (x+0 for empty, x+1 for single).
 
 func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parserContext) (nextTokenIndex int, consumed bool, err error) {
 	// TODO: Now that this is really only matching on single tokens we can probably change the
@@ -199,7 +212,7 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 		tokenRule := rule.(*grammar.MDTokenRule)
 		if len(tokens) > tokenIndex && tokens[tokenIndex].GetGrammarName() == tokenRule.TokenType {
 			rpc.MarkParsed(endOfInput)
-			return tokenIndex + 1, true, nil
+			return tokenIndex + rpc.GetLength(), true, nil
 		}
 
 		// It is possible that us failing to parse this particular token

@@ -46,3 +46,11 @@ func All[T any](xs []T, f func(T) bool) bool {
 	}
 	return true
 }
+
+func Sum[T any](xs []T, f func(T) int) int {
+	sum := 0
+	for _, x := range xs {
+		sum += f(x)
+	}
+	return sum
+}

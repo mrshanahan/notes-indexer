@@ -6,18 +6,42 @@ import (
 	"slices"
 
 	"mrshanahan.com/notes-indexer/internal/grammar"
+	"mrshanahan.com/notes-indexer/internal/util"
 )
 
 // Parsing rule context - v2 of this shit
 
 type MDGrammarRuleParsingContext interface {
 	GetTokenIndex() int
+	GetStartTokenIndex() int
+	GetLength() int
 	GetParent() MDGrammarRuleParsingContext
 	GetRule() grammar.MDGrammarRule
-	MarkParsed(endOfInput bool)
-	MarkFailed(endOfInput bool) bool
 	GetIsParsed() bool
+
+	// Mark a rule context as parsed. This may cause internal
+	// changes to the rule context or its ancestors, e.g. by
+	// incrementing an index that points to the next term for a
+	// product rule.
+	MarkParsed(endOfInput bool)
+
+	// Mark a rule context as not parsed. Returns true if this
+	// results in a parent rule being consumed/parsed, false
+	// otherwise. The former might happen if e.g. a repeat rule
+	// stops processing successfully due to a failed parse attempt.
+	// Propagates appropriately to ancestor rules.
+	MarkFailed(endOfInput bool) bool
+
+	// Roll back a rule context to a previous state. Used when
+	// a parse has failed & we want to "unwind" the parse stack
+	// to a previous rule. Returns true if context was successfully
+	// rolled back and false otherwise. False would be returned if
+	// e.g. there are no more union sub-rules to try.
 	RollBack() bool
+
+	// If true, then don't even try to parse this rule, simply
+	// mark it as parsed & continue. Relevant for e.g. repeat
+	// rules that must be parsed as empty.
 	ShouldStopParsing() bool
 }
 
@@ -25,6 +49,7 @@ type mdGrammarRuleParsingContext struct {
 	Parent            MDGrammarRuleParsingContext
 	StartTokenIndex   int
 	CurrentTokenIndex int
+	Length            int
 	IsParsed          bool // maybe use this instead of Visited
 }
 
@@ -36,8 +61,23 @@ type mdProductRuleParsingContext struct {
 	TermToParse int // TODO: do we need this?
 }
 
+func getChildLength(children []MDGrammarRuleParsingContext) int {
+	return util.Sum(children, func(x MDGrammarRuleParsingContext) int { return x.GetLength() })
+}
+
 func (ctx *mdProductRuleParsingContext) GetTokenIndex() int {
 	return ctx.CurrentTokenIndex
+}
+
+func (ctx *mdProductRuleParsingContext) GetStartTokenIndex() int {
+	return ctx.StartTokenIndex
+}
+
+func (ctx *mdProductRuleParsingContext) GetLength() int {
+	if !ctx.IsParsed {
+		panic("product rule should be parsed before calling GetLength()")
+	}
+	return ctx.Length
 }
 
 func (ctx *mdProductRuleParsingContext) GetParent() MDGrammarRuleParsingContext {
@@ -52,6 +92,7 @@ func (ctx *mdProductRuleParsingContext) MarkParsed(endOfInput bool) {
 	ctx.TermToParse += 1
 	if ctx.TermToParse > len(ctx.Rule.Terms)-1 {
 		ctx.IsParsed = true
+		ctx.Length = getChildLength(ctx.ParsedTerms)
 		if ctx.Parent != nil {
 			ctx.Parent.MarkParsed(endOfInput)
 		}
@@ -91,6 +132,18 @@ func (ctx *mdUnionRuleParsingContext) GetTokenIndex() int {
 	return ctx.CurrentTokenIndex
 }
 
+func (ctx *mdUnionRuleParsingContext) GetStartTokenIndex() int {
+	return ctx.StartTokenIndex
+}
+
+func (ctx *mdUnionRuleParsingContext) GetLength() int {
+	// TODO: Make this a bit more rigorous
+	// if !ctx.IsParsed {
+	// 	panic("union rule should be parsed before calling GetLength()")
+	// }
+	return ctx.Length
+}
+
 func (ctx *mdUnionRuleParsingContext) GetParent() MDGrammarRuleParsingContext {
 	return ctx.Parent
 }
@@ -101,15 +154,25 @@ func (ctx *mdUnionRuleParsingContext) GetRule() grammar.MDGrammarRule {
 
 func (ctx *mdUnionRuleParsingContext) MarkParsed(endOfInput bool) {
 	ctx.IsParsed = true
+	ctx.Length = ctx.ParsedTerm.GetLength()
 	if ctx.Parent != nil {
 		ctx.Parent.MarkParsed(endOfInput)
 	}
 }
 
 func (ctx *mdUnionRuleParsingContext) MarkFailed(endOfInput bool) bool {
-	// We do not advance the context here - we do that via RollBack()
-	ctx.IsParsed = false
+	if ctx.IsParsed {
+		panic("Expecting union parsing context to not be parsed, but was")
+		// return false
+	}
+
+	// We go to the next term here just like RollBack(), but the entry condition
+	// is different. In RollBack() we are assuming we have successfully parsed
+	// this entry & are resetting to it; in this case we are assuming it is unparsed.
 	ctx.ParsedTerm = nil
+	// ctx.TermToParse += 1
+	ctx.CurrentTokenIndex = ctx.StartTokenIndex
+	ctx.Length = 0
 	if ctx.Parent != nil {
 		return ctx.Parent.MarkFailed(endOfInput)
 	}
@@ -121,9 +184,13 @@ func (ctx *mdUnionRuleParsingContext) GetIsParsed() bool {
 }
 
 func (ctx *mdUnionRuleParsingContext) RollBack() bool {
+	// Union rollbacks require re-parsing the child rule, as
+	// we are looking at a totally different rule.
 	ctx.IsParsed = false
 	ctx.ParsedTerm = nil
 	ctx.TermToParse += 1
+	ctx.CurrentTokenIndex = ctx.StartTokenIndex
+	ctx.Length = 0
 	more := ctx.TermToParse <= len(ctx.Rule.Terms)-1
 	return more
 }
@@ -170,6 +237,17 @@ func (ctx *mdRepeatRuleParsingContext) GetTokenIndex() int {
 	return ctx.CurrentTokenIndex
 }
 
+func (ctx *mdRepeatRuleParsingContext) GetStartTokenIndex() int {
+	return ctx.StartTokenIndex
+}
+
+func (ctx *mdRepeatRuleParsingContext) GetLength() int {
+	if !ctx.IsParsed {
+		panic("repeat rule should be parsed before calling GetLength()")
+	}
+	return ctx.Length
+}
+
 func (ctx *mdRepeatRuleParsingContext) GetParent() MDGrammarRuleParsingContext {
 	return ctx.mdGrammarRuleParsingContext.Parent
 }
@@ -183,6 +261,7 @@ func (ctx *mdRepeatRuleParsingContext) MarkParsed(endOfInput bool) {
 	min, max := getRepeatRange(ctx)
 	if (max >= 0 && ctx.TermToParse > max-1) || (endOfInput && ctx.TermToParse > min-1) {
 		ctx.IsParsed = true
+		ctx.Length = getChildLength(ctx.ParsedTerms)
 		if ctx.Parent != nil {
 			ctx.Parent.MarkParsed(endOfInput)
 		}
@@ -190,15 +269,24 @@ func (ctx *mdRepeatRuleParsingContext) MarkParsed(endOfInput bool) {
 }
 
 func (ctx *mdRepeatRuleParsingContext) MarkFailed(endOfInput bool) bool {
+	if ctx.IsParsed {
+		panic("Expecting repeat rule context to be not parsed, but was")
+	}
+
 	// Different from other cases - if we fail to parse a child term
 	// but we are at or above the minimum number of terms to parse for
 	// the parent repeat rule, then it has been successfully parsed.
-
 	min, _ := getRepeatRange(ctx)
 	if ctx.TermToParse > min-1 {
-		// Need to truncate failed parse
-		ctx.ParsedTerms = ctx.ParsedTerms[:ctx.TermToParse]
 		ctx.IsParsed = true
+		ctx.TermToParse -= 1
+		ctx.ParsedTerms = ctx.ParsedTerms[:ctx.TermToParse+1]
+		if ctx.TermToParse >= 0 {
+			ctx.CurrentTokenIndex = ctx.ParsedTerms[ctx.TermToParse].GetTokenIndex()
+		} else {
+			ctx.CurrentTokenIndex = ctx.StartTokenIndex
+		}
+		ctx.Length = getChildLength(ctx.ParsedTerms)
 		if ctx.Parent != nil {
 			ctx.Parent.MarkParsed(endOfInput)
 		}
@@ -217,14 +305,27 @@ func (ctx *mdRepeatRuleParsingContext) GetIsParsed() bool {
 }
 
 func (ctx *mdRepeatRuleParsingContext) RollBack() bool {
+	if !ctx.IsParsed {
+		return false
+		// panic("Expecting repeat rule context to be parsed, but instead is not")
+	}
+
+	// Repeat rollbacks remain "parsed", as we were able to parse N-1 entries before
+	// we parsed entry N. We'll just pretend we never parsed N & then set the ceiling
+	// to N-1.
 	min, _ := getRepeatRange(ctx)
 	if ctx.TermToParse <= min {
 		return false
 	}
-	ctx.IsParsed = false
-	ctx.TermToParse -= 1
-	ctx.Ceiling = ctx.TermToParse
-	ctx.ParsedTerms = ctx.ParsedTerms[:ctx.TermToParse]
+	ctx.ParsedTerms = ctx.ParsedTerms[:len(ctx.ParsedTerms)-1]
+	ctx.TermToParse = len(ctx.ParsedTerms) - 1
+	ctx.Ceiling = ctx.TermToParse + 1
+	if ctx.TermToParse < 0 {
+		ctx.CurrentTokenIndex = ctx.StartTokenIndex
+	} else {
+		ctx.CurrentTokenIndex = ctx.ParsedTerms[ctx.TermToParse].GetTokenIndex()
+	}
+	ctx.Length = getChildLength(ctx.ParsedTerms)
 	return true
 }
 
@@ -243,6 +344,17 @@ func (ctx *mdRefRuleParsingContext) GetTokenIndex() int {
 	return ctx.CurrentTokenIndex
 }
 
+func (ctx *mdRefRuleParsingContext) GetStartTokenIndex() int {
+	return ctx.StartTokenIndex
+}
+
+func (ctx *mdRefRuleParsingContext) GetLength() int {
+	if !ctx.IsParsed {
+		panic("ref rule should be parsed before calling GetLength()")
+	}
+	return ctx.Length
+}
+
 func (ctx *mdRefRuleParsingContext) GetParent() MDGrammarRuleParsingContext {
 	return ctx.mdGrammarRuleParsingContext.Parent
 }
@@ -257,6 +369,7 @@ func (ctx *mdRefRuleParsingContext) GetIsParsed() bool {
 
 func (ctx *mdRefRuleParsingContext) MarkParsed(endOfInput bool) {
 	ctx.IsParsed = true
+	ctx.Length = ctx.ParsedRule.GetLength()
 }
 
 func (ctx *mdRefRuleParsingContext) MarkFailed(endOfInput bool) bool {
@@ -285,6 +398,17 @@ func (ctx *mdLeafRuleParsingContext) GetTokenIndex() int {
 	return ctx.CurrentTokenIndex
 }
 
+func (ctx *mdLeafRuleParsingContext) GetStartTokenIndex() int {
+	return ctx.StartTokenIndex
+}
+
+func (ctx *mdLeafRuleParsingContext) GetLength() int {
+	if !ctx.IsParsed {
+		panic("leaf rule should be parsed before calling GetLength()")
+	}
+	return ctx.Length
+}
+
 func (ctx *mdLeafRuleParsingContext) GetParent() MDGrammarRuleParsingContext {
 	return ctx.mdGrammarRuleParsingContext.Parent
 }
@@ -295,6 +419,7 @@ func (ctx *mdLeafRuleParsingContext) GetRule() grammar.MDGrammarRule {
 
 func (ctx *mdLeafRuleParsingContext) MarkParsed(endOfInput bool) {
 	ctx.IsParsed = true
+	ctx.Length = 1
 	if ctx.Parent != nil {
 		ctx.Parent.MarkParsed(endOfInput)
 	}
@@ -325,6 +450,7 @@ func defaultParsingContext(parent MDGrammarRuleParsingContext, tokenIndex int) m
 		Parent:            parent,
 		StartTokenIndex:   tokenIndex,
 		CurrentTokenIndex: tokenIndex,
+		Length:            0,
 		IsParsed:          false,
 	}
 }
@@ -589,7 +715,11 @@ func (cursor *mdGrammarRuleContextCursor) ResetTo(ctx MDGrammarRuleParsingContex
 			}
 			prodRuleCtx.IsParsed = false
 			prodRuleCtx.ParsedTerms = prodRuleCtx.ParsedTerms[:foundIdx+1]
-			prodRuleCtx.TermToParse = foundIdx
+			if ctx.GetIsParsed() {
+				prodRuleCtx.TermToParse = foundIdx + 1
+			} else {
+				prodRuleCtx.TermToParse = foundIdx
+			}
 			prodRuleCtx.CurrentTokenIndex = tokenIndex
 		case grammar.RULE_UNION:
 			// TODO: Nothing to do here? Union is a bit different in
