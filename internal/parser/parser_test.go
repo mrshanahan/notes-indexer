@@ -1314,6 +1314,152 @@ func TestParse(t *testing.T) {
 			fmt.Errorf("no match"),
 		},
 		{
+			"repeat-rules-greedy",
+			map[string]grammar.MDGrammarRuleDef{
+				"FOO": {
+					Params: []string{},
+					Rule: &grammar.MDProductRule{
+						Terms: []grammar.MDGrammarRule{
+							&grammar.MDCustomRepeatRule{
+								Term: &grammar.MDTokenRule{
+									TokenType: "bloop_token",
+								},
+								From: 1,
+								To:   3,
+							},
+							&grammar.MDOnePlusRule{
+								Term: &grammar.MDTokenRule{
+									TokenType: "bloop_token",
+								},
+							},
+							&grammar.MDZeroPlusRule{
+								Term: &grammar.MDTokenRule{
+									TokenType: "bloop_token",
+								},
+							},
+							&grammar.MDOnePlusRule{
+								Term: &grammar.MDTokenRule{
+									TokenType: "bloop_token",
+								},
+							},
+						},
+					},
+					IsRoot: true,
+				},
+			},
+			[]MDToken{
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+				mdTestToken{"bloop_token"},
+			},
+			&MDProductRuleInstance{
+				Rule: &grammar.MDProductRule{
+					Terms: []grammar.MDGrammarRule{
+						&grammar.MDCustomRepeatRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+							From: 1,
+							To:   3,
+						},
+						&grammar.MDOnePlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						&grammar.MDZeroPlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						&grammar.MDOnePlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+					},
+				},
+				Terms: []MDGrammarRuleInstance{
+					&MDCustomRepeatRuleInstance{
+						Rule: &grammar.MDCustomRepeatRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+							From: 1,
+							To:   3,
+						},
+						Terms: []MDGrammarRuleInstance{
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 0,
+							},
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 1,
+							},
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 2,
+							},
+						},
+						TokenIndex: 0,
+					},
+					&MDOnePlusRuleInstance{
+						Rule: &grammar.MDOnePlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						Terms: []MDGrammarRuleInstance{
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 3,
+							},
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 4,
+							},
+						},
+						TokenIndex: 3,
+					},
+					&MDZeroPlusRuleInstance{
+						Rule: &grammar.MDZeroPlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						Terms:      []MDGrammarRuleInstance{},
+						TokenIndex: 5,
+					},
+					&MDOnePlusRuleInstance{
+						Rule: &grammar.MDOnePlusRule{
+							Term: &grammar.MDTokenRule{
+								TokenType: "bloop_token",
+							},
+						},
+						Terms: []MDGrammarRuleInstance{
+							&MDTokenRuleInstance{
+								Rule:       &grammar.MDTokenRule{TokenType: "bloop_token"},
+								TokenType:  "bloop_token",
+								TokenIndex: 5,
+							},
+						},
+						TokenIndex: 5,
+					},
+				},
+				TokenIndex: 0,
+			},
+			nil,
+		},
+		{
 			"rule-ref",
 			map[string]grammar.MDGrammarRuleDef{
 				"FOO": {
