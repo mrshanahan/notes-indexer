@@ -314,7 +314,7 @@ func (ctx *mdRepeatRuleParsingContext) RollBack() bool {
 	// we parsed entry N. We'll just pretend we never parsed N & then set the ceiling
 	// to N-1.
 	min, _ := getRepeatRange(ctx)
-	if ctx.TermToParse <= min {
+	if ctx.TermToParse < min {
 		return false
 	}
 	ctx.ParsedTerms = ctx.ParsedTerms[:len(ctx.ParsedTerms)-1]

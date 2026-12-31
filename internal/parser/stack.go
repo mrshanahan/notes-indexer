@@ -2,8 +2,6 @@ package parser
 
 import (
 	"errors"
-
-	"mrshanahan.com/notes-indexer/internal/grammar"
 )
 
 type Stack[T any] struct {
@@ -11,9 +9,19 @@ type Stack[T any] struct {
 	head  int
 }
 
+func NewStack[T any]() *Stack[T] {
+	return &Stack[T]{
+		items: []T{},
+		head:  -1,
+	}
+}
 func (s *Stack[T]) Push(i T) {
-	s.items = append(s.items, i)
 	s.head += 1
+	if len(s.items) <= s.head {
+		s.items = append(s.items, i)
+	} else {
+		s.items[s.head] = i
+	}
 }
 
 func (s *Stack[T]) IsEmpty() bool {
@@ -29,18 +37,4 @@ func (s *Stack[T]) Pop() (*T, error) {
 	cur := s.head
 	s.head -= 1
 	return &s.items[cur], nil
-}
-
-func NewStack[T any]() *Stack[T] {
-	return &Stack[T]{
-		items: []T{},
-		head:  -1,
-	}
-}
-
-func newRuleStack() *Stack[grammar.MDGrammarRule] {
-	return &Stack[grammar.MDGrammarRule]{
-		items: []grammar.MDGrammarRule{},
-		head:  -1,
-	}
 }
