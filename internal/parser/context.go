@@ -807,8 +807,21 @@ func convertContextToInstanceR(ctx MDGrammarRuleParsingContext) MDGrammarRuleIns
 			TokenIndex: onePlusCtx.StartTokenIndex,
 		}
 		return atMostOneInst
-	// case grammar.RULE_CUSTOMREPEAT:
-	// case grammar.RULE_ONEPLUS:
+	case grammar.RULE_CUSTOMREPEAT:
+		customRepeatCtx := ctx.(*mdRepeatRuleParsingContext)
+		terms := make([]MDGrammarRuleInstance, len(customRepeatCtx.ParsedTerms))
+		for i, t := range customRepeatCtx.ParsedTerms {
+			if !t.GetIsParsed() {
+				panic(fmt.Sprintf("invalid state - child of {,} not parsed: %v", t))
+			}
+			terms[i] = convertContextToInstanceR(t)
+		}
+		atMostOneInst := &MDCustomRepeatRuleInstance{
+			Rule:       customRepeatCtx.Rule.(*grammar.MDCustomRepeatRule),
+			Terms:      terms,
+			TokenIndex: customRepeatCtx.StartTokenIndex,
+		}
+		return atMostOneInst
 	case grammar.RULE_PRODUCT:
 		prodCtx := ctx.(*mdProductRuleParsingContext)
 		if len(prodCtx.ParsedTerms) != len(prodCtx.Rule.Terms) {

@@ -82,6 +82,25 @@ func (i *MDOnePlusRuleInstance) String() string {
 	return fmt.Sprintf("+:(%s)", strings.Join(terms, " "))
 }
 
+type MDCustomRepeatRuleInstance struct {
+	Rule       *grammar.MDCustomRepeatRule
+	Terms      []MDGrammarRuleInstance
+	TokenIndex int
+}
+
+func (i *MDCustomRepeatRuleInstance) GetType() grammar.MDGrammarRuleType {
+	return grammar.RULE_CUSTOMREPEAT
+}
+
+func (i *MDCustomRepeatRuleInstance) GetRule() grammar.MDGrammarRule { return i.Rule }
+
+func (i *MDCustomRepeatRuleInstance) GetTokenIndex() int { return i.TokenIndex }
+
+func (i *MDCustomRepeatRuleInstance) String() string {
+	terms := util.Map(i.Terms, func(j MDGrammarRuleInstance) string { return fmt.Sprintf("%v", j) })
+	return fmt.Sprintf("{%d,%d}:(%s)", i.Rule.From, i.Rule.To, strings.Join(terms, " "))
+}
+
 type MDRuleRefInstance struct {
 	Rule       *grammar.MDRefRule
 	Name       string
@@ -263,6 +282,14 @@ func tryMatchRule(rpc MDGrammarRuleParsingContext, tokens []MDToken, ctx *parser
 	}
 
 	if rule.GetType() == grammar.RULE_ONEPLUS {
+		if rpc.ShouldStopParsing() {
+			rpc.MarkParsed(endOfInput)
+			return tokenIndex, true, nil
+		}
+		return tokenIndex, false, nil
+	}
+
+	if rule.GetType() == grammar.RULE_CUSTOMREPEAT {
 		if rpc.ShouldStopParsing() {
 			rpc.MarkParsed(endOfInput)
 			return tokenIndex, true, nil
